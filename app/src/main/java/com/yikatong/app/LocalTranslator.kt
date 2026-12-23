@@ -45,9 +45,9 @@ object LocalTranslator {
             val dl = AtomicReference<Exception?>(null)
             val dlLatch = CountDownLatch(1)
             RemoteModelManager.getInstance()
-                .downloadModelIfNeeded(model, conditions)
+                .download(conditions, model)
                 .addOnSuccessListener { dlLatch.countDown() }
-                .addOnFailureListener { e -> dl.set(e); dlLatch.countDown() }
+                .addOnFailureListener { e: Exception -> dl.set(e); dlLatch.countDown() }
             if (!dlLatch.await(TIMEOUT_SECONDS, TimeUnit.SECONDS)) return null
             dl.get()?.let { if (!it.message.orEmpty().contains("already")) throw it }
 
