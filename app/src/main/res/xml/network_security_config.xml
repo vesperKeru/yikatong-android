@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <!-- 全站 HTTPS；仅允许访问下述域名及其子域，防止壳被引导加载任意站点 -->
+    <domain-config cleartextTrafficPermitted="false">
+        <domain includeSubdomains="true">workbuddy.host</domain>
+        <domain includeSubdomains="true">wyvern.chat</domain>
+        <domain includeSubdomains="true">taverncard.com</domain>
+        <domain includeSubdomains="true">risuai.net</domain>
+        <domain includeSubdomains="true">risuai.xyz</domain>
+        <domain includeSubdomains="true">xstavern.com</domain>
+        <domain includeSubdomains="true">images.xstavern.com</domain>
+    </domain-config>
+</network-security-config>
