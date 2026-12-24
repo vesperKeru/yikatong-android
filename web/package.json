@@ -1,0 +1,14 @@
+{
+  "name": "yikatong-web",
+  "version": "1.0.0",
+  "private": true,
+  "description": "WyvernChat 公开角色卡中文浏览器（网页版）",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "crawl": "node crawl.js --pages 3 --limit 24"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

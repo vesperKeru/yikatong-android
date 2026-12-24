@@ -3,6 +3,8 @@ build/
 local.properties
 .idea/
 *.iml
-*.jks
-*.keystore
-keystore.properties
+web/tavern/
+web/cache/
+web/downloads/
+web/data/auth-sessions.json
+web/public/apk/

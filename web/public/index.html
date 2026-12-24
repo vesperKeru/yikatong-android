@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#F7F5FB">
+  <meta name="description" content="亿卡通 · 酒馆角色卡中文站 · 搜索、翻译、收藏、导出">
+  <title>亿卡通</title>
+  <script>
+    /* 防白闪：styles.css 之前同步读出主题，首帧即为目标主题 */
+    (function () {
+      try {
+        var s = JSON.parse(localStorage.getItem('wyvern_zh_settings_v1') || '{}');
+        /* 明亮为绝对默认：未设置时不再跟随系统深色（用户明确要求现代明亮）。
+           仅当用户显式选择 dark 才用深色；显式选择 auto 才跟随系统。 */
+        var t = s.theme || 'light';
+        var dark = t === 'dark';
+        if (dark) document.documentElement.dataset.theme = 'dark';
+        var m = document.querySelector('meta[name="theme-color"]');
+        if (m) m.content = dark ? '#0E0C17' : '#F7F5FB';
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icon-192.png">
+  <link rel="apple-touch-icon" href="/icon-192.png">
+  <link rel="stylesheet" href="/styles.css?v=18">
+</head>
+<body>
+  <div id="app">
+    <header class="topbar">
+      <div class="topbar-inner">
+        <a class="brand" href="#" id="brandBtn" aria-label="回到首页">
+          <span class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 32 32" fill="none"><path d="M6 24c2-8 8-14 20-16-3 4-4 6-4 9 0 5-4 9-9 9-3 0-5-1-7-2Z" fill="url(#g1)"/><path d="M12 21c3-4 7-6 12-7" stroke="#0d0b16" stroke-width="1.6" stroke-linecap="round"/><circle cx="20.5" cy="13.5" r="1.3" fill="#fff"/><defs><linearGradient id="g1" x1="4" y1="26" x2="26" y2="8"><stop stop-color="#8b5cf6"/><stop offset="1" stop-color="#f59e0b"/></linearGradient></defs></svg>
+          </span>
+          <span class="brand-text"><strong>亿卡通</strong><small>酒馆角色卡中文站</small></span>
+        </a>
+
+        <div class="search-wrap">
+          <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5" stroke-linecap="round"/></svg>
+          <input id="searchInput" type="search" placeholder="搜索角色名、简介或标签…" autocomplete="off" enterkeyhint="search">
+          <button id="searchClear" class="icon-btn tiny" title="清空" hidden aria-label="清空搜索">×</button>
+        </div>
+
+        <nav class="top-actions" aria-label="主导航">
+          <button id="refreshBtn" class="icon-btn" title="刷新" aria-label="刷新">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M20 11a8 8 0 1 0-1.8 6" stroke-linecap="round"/><path d="M20 4v7h-7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+          <button id="favTabBtn" class="icon-btn" title="我的收藏" aria-label="我的收藏">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9L12 3Z" stroke-linejoin="round"/></svg>
+            <span id="favCount" class="badge" hidden>0</span>
+          </button>
+          <button id="downloadsBtn" class="icon-btn" title="下载管理" aria-label="下载管理">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 3v12m0 0 4-4m-4 4-4-4M4 17v3h16v-3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <span id="downloadBadge" class="badge" hidden>0</span>
+          </button>
+          <button id="offlineBtn" class="icon-btn" title="离线库" aria-label="离线库">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M5 4h11l3 3v13H5z" stroke-linejoin="round"/><path d="M8 11h8M8 15h6" stroke-linecap="round"/></svg>
+          </button>
+          <button id="authBtn" class="icon-btn" title="站点登录" aria-label="站点登录">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c0-3.6 3.1-6 7-6s7 2.4 7 6" stroke-linecap="round"/></svg>
+            <span id="authCount" class="badge" hidden>0</span>
+          </button>
+          <button id="settingsBtn" class="icon-btn" title="设置" aria-label="设置">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1-1.9 1.9-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V20h-2.7v-.1a1.6 1.6 0 0 0-1-1.5 1.6 1.6 0 0 0-1.8.3l-.1.1-1.9-1.9.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H4v-2.7h.1a1.6 1.6 0 0 0 1.5-1 1.6 1.6 0 0 0-.3-1.8l-.1-.1 1.9-1.9.1.1a1.6 1.6 0 0 0 1.8.3H9a1.6 1.6 0 0 0 1-1.5V4h2.7v.1a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1 1.9 1.9-.1.1a1.6 1.6 0 0 0-.3 1.8V9a1.6 1.6 0 0 0 1.5 1H20v2.7h-.1a1.6 1.6 0 0 0-1.5 1Z"/></svg>
+          </button>
+        </nav>
+      </div>
+    </header>
+
+    <div class="toolbar">
+      <div class="toolbar-inner">
+        <div class="segmented" id="sortGroup" role="tablist" aria-label="排序">
+          <button class="seg active" data-sort="created_at" role="tab">最新</button>
+          <button class="seg" data-sort="popular" role="tab">热门</button>
+        </div>
+        <div class="toolbar-right">
+          <button id="sourceBtn" class="chip-btn" title="切换数据源">
+            <span class="dot"></span><span id="sourceLabel">在线</span>
+          </button>
+          <button id="translateToggle" class="chip-btn active" title="列表自动翻译">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 5h10M9 5c0 5-2.5 9-6 11M6 10c1.5 3 4 5 7 6M13 19l4-10 4 10M14.5 16h5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <span>自动翻译</span>
+          </button>
+        </div>
+      </div>
+      <div class="site-row" id="siteRow" aria-label="选择角色卡站点">
+        <button class="site-pill active" data-source="all">全部站点</button>
+        <button class="site-pill" data-source="wyvern">WyvernChat</button>
+        <button class="site-pill" data-source="taverncard">TavernCard</button>
+        <button class="site-pill" data-source="risu">RisuRealm</button>
+        <button class="site-pill" data-source="xstavern">像素酒馆</button>
+        <button class="site-pill teaser" id="tavernTeaser" data-feature="tavern" type="button" aria-label="进入酒馆聊天">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M6 4h12l-1 6a5 5 0 0 1-10 0L6 4Z" stroke-linejoin="round"/><path d="M12 15v4m-3 2h6" stroke-linecap="round"/></svg>
+          <span id="tavernTeaserText">酒馆 · 敬请期待</span>
+        </button>
+      </div>
+      <div class="tag-row" id="tagRow" aria-label="热门标签"></div>
+      <div class="active-filters" id="activeFilters" hidden></div>
+    </div>
+
+    <div class="offline-bar" id="offlineBar" role="status" aria-live="polite" hidden>
+      <div class="inner">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M5 4h11l3 3v13H5z" stroke-linejoin="round"/><path d="M8 11h8M8 15h6" stroke-linecap="round"/></svg>
+        <span id="offlineBarText">离线中 · 显示缓存的角色卡</span>
+      </div>
+    </div>
+
+    <main class="main" id="mainScroll">
+      <section class="daily-section" id="dailySection">
+        <div class="daily-head">
+          <div>
+            <h2>✦ 今日推荐</h2>
+            <p id="dailyReason">根据你的浏览偏好挑选</p>
+          </div>
+          <button class="chip-btn" id="dailyMoreBtn">换一批 ↻</button>
+        </div>
+        <div class="daily-row" id="dailyRow"></div>
+      </section>
+
+      <div class="status-line" id="statusLine"></div>
+      <div id="siteSections" class="site-sections"></div>
+      <section class="grid" id="cardGrid" aria-live="polite"></section>
+      <div class="load-more" id="loadMoreWrap" hidden>
+        <button id="loadMoreBtn" class="btn secondary">加载更多</button>
+      </div>
+      <div class="empty-state" id="emptyState" hidden>
+        <div class="empty-emoji" id="emptyIcon">✦</div>
+        <h3 id="emptyTitle">暂无角色卡</h3>
+        <p id="emptyDesc">换个关键词或筛选条件试试</p>
+        <button id="emptyAction" class="btn primary" hidden>重置筛选</button>
+      </div>
+    </main>
+
+    <footer class="footer">
+      <span>非官方中文浏览工具 · 仅读取公开角色卡</span>
+      <span id="footerInfo"></span>
+    </footer>
+  </div>
+
+  <!-- 详情视图 -->
+  <div class="detail-overlay" id="detailOverlay" hidden>
+    <div class="detail-backdrop" id="detailBackdrop"></div>
+    <article class="detail-panel" id="detailPanel" role="dialog" aria-modal="true" aria-label="角色卡详情">
+      <div class="detail-hero" id="detailHero">
+        <img class="detail-cover" id="detailCover" alt="">
+        <div class="detail-cover-fade"></div>
+        <button class="detail-close icon-btn" id="detailClose" aria-label="关闭详情">×</button>
+        <div class="detail-hero-content">
+          <img class="detail-avatar" id="detailAvatar" alt="角色头像">
+          <div class="detail-title-block">
+            <div class="detail-badges" id="detailBadges"></div>
+            <h1 id="detailName">加载中…</h1>
+            <p class="detail-orig" id="detailOrig"></p>
+            <p class="detail-creator" id="detailCreator"></p>
+          </div>
+        </div>
+      </div>
+      <div class="detail-toolbar">
+        <button class="btn chat-soon" id="detailChatBtn" data-feature="tavern" aria-disabled="true" aria-describedby="chatTip" title="酒馆功能开发中，上线后可直接与本角色对话">开始聊天（即将上线）</button>
+        <span id="chatTip">酒馆功能开发中，上线后可直接与本角色对话；已收藏的角色卡上线后可直接开聊</span>
+        <button class="btn primary" id="detailTransBtn">翻译全部</button>
+        <button class="btn ghost" id="detailFavBtn">☆ 收藏</button>
+        <button class="btn ghost" id="detailExportBtn">导出角色卡</button>
+        <button class="btn ghost" id="detailSaveBtn">存入下载目录</button>
+        <a class="btn ghost" id="detailOriginalBtn" target="_blank" rel="noopener" hidden>原站角色卡 ↓</a>
+        <button class="btn ghost" id="detailCopyBtn">复制</button>
+      </div>
+      <div class="detail-meta" id="detailMeta"></div>
+      <div class="detail-tags" id="detailTags"></div>
+      <div class="detail-progress" id="detailProgress" hidden></div>
+      <div class="detail-body" id="detailBody"></div>
+    </article>
+  </div>
+
+  <!-- 导出菜单 -->
+  <div class="modal-overlay" id="exportOverlay" hidden>
+    <div class="modal-backdrop" data-close="export"></div>
+    <div class="modal small" role="dialog" aria-modal="true" aria-label="导出角色卡">
+      <div class="modal-head"><h2>导出角色卡</h2><button class="icon-btn" data-close="export" aria-label="关闭">×</button></div>
+      <div class="modal-body">
+        <p class="hint">导出 SillyTavern V2 标准格式，可直接导入酒馆 / SillyTavern / RisuAI 等前端。</p>
+        <div class="export-options">
+          <button class="export-option" id="exportPngBtn"><strong>PNG 角色卡（推荐）</strong><small>带头像 + 内嵌完整设定，可直接导入</small></button>
+          <button class="export-option" id="exportV2JsonBtn"><strong>SillyTavern V2 JSON</strong><small>标准 JSON 角色卡，含全部字段</small></button>
+          <button class="export-option" id="exportRawJsonBtn"><strong>标准 V2 完整备份 JSON</strong><small>可导入的标准 V2 卡，另附原文与译文对照</small></button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 独立站点登录模块 -->
+  <div class="modal-overlay" id="authOverlay" hidden>
+    <div class="modal-backdrop" data-close="auth"></div>
+    <div class="modal" role="dialog" aria-modal="true" aria-label="站点登录">
+      <div class="modal-head"><h2>站点登录</h2><button class="icon-btn" data-close="auth" aria-label="关闭">×</button></div>
+      <div class="modal-body">
+        <p class="hint">独立登录模块，仅用于需要登录的外部站点。现有 WyvernChat / TavernCard / RisuRealm 三站免登录浏览不受影响；账号凭据只保存在服务端，不会返回浏览器。</p>
+        <div id="authSiteList" class="auth-site-list"></div>
+        <div class="auth-foot">
+          <button class="btn secondary" id="authRefreshBtn">刷新登录状态</button>
+          <span class="hint">新增需要登录的站点可在 <code>lib/auth.js</code> 注册适配器。</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 设置弹窗 -->
+  <div class="modal-overlay" id="settingsOverlay" hidden>
+    <div class="modal-backdrop" data-close="settings"></div>
+    <div class="modal" role="dialog" aria-modal="true" aria-label="设置">
+      <div class="modal-head"><h2>设置</h2><button class="icon-btn" data-close="settings" aria-label="关闭">×</button></div>
+      <div class="modal-body">
+        <div class="setting-group">
+          <h3>外观</h3>
+          <div class="segmented full" id="themeGroup" role="tablist" aria-label="主题">
+            <button class="seg" data-theme-opt="auto" role="tab">跟随系统</button>
+            <button class="seg" data-theme-opt="light" role="tab">明亮</button>
+            <button class="seg" data-theme-opt="dark" role="tab">深色</button>
+          </div>
+          <p class="hint">跟随系统会随设备日夜自动切换。</p>
+        </div>
+
+        <div class="setting-group">
+          <h3>翻译引擎</h3>
+          <div class="segmented full" id="engineGroup">
+            <button class="seg active" data-engine="free">免费翻译</button>
+            <button class="seg" data-engine="llm">大模型 (OpenAI 兼容)</button>
+          </div>
+          <p class="hint">免费引擎使用公开翻译接口；大模型可填写 DeepSeek、OpenAI 等兼容接口。API Key 仅保存在本机浏览器，不写入服务器文件。</p>
+          <div id="llmFields" hidden>
+            <label class="field"><span>接口地址</span><input id="llmBaseUrl" type="url" placeholder="https://api.deepseek.com/v1" autocomplete="off"></label>
+            <label class="field"><span>模型名称</span><input id="llmModel" type="text" placeholder="deepseek-chat" autocomplete="off"></label>
+            <label class="field"><span>API Key</span><input id="llmApiKey" type="password" placeholder="sk-..." autocomplete="off"></label>
+          </div>
+        </div>
+
+        <div class="setting-group">
+          <h3>Token 消耗与余额</h3>
+          <div class="usage-grid" id="usageGrid">
+            <div><small>今日消耗</small><strong id="usageToday">0</strong></div>
+            <div><small>累计消耗</small><strong id="usageTotal">0</strong></div>
+            <div><small>调用次数</small><strong id="usageCalls">0</strong></div>
+          </div>
+          <div class="btn-row">
+            <button class="btn secondary" id="queryBalanceBtn">查询账户余额</button>
+          </div>
+          <p class="hint" id="balanceResult">填写大模型 Key 后可查询余额；免费翻译按字符数估算 token 消耗。</p>
+        </div>
+
+        <div class="setting-group">
+          <h3>每日推荐与标签偏好</h3>
+          <p class="hint">系统记录你的浏览、收藏与导出行为，自动学习偏好标签，用于每日推荐排序。权重只保存在本机浏览器。</p>
+          <div class="interest-tags" id="interestTags"></div>
+          <div class="btn-row"><button class="btn secondary" id="resetWeightsBtn">重置偏好记录</button></div>
+        </div>
+
+        <div class="setting-group">
+          <h3>下载目录与推荐榜自动下载</h3>
+          <label class="field"><span>文件下载目录（相对项目根目录）</span><input id="downloadDirInput" type="text" placeholder="downloads" autocomplete="off"></label>
+          <label class="switch-row"><span>自动下载每日推荐榜角色卡</span><input type="checkbox" id="autoDownloadSwitch"></label>
+          <label class="field"><span>自动下载数量（1–100，默认 20）</span><input id="downloadCountInput" type="number" min="1" max="100" value="20"></label>
+          <label class="field"><span>下载来源站点</span><select id="downloadSourceSelect"><option value="wyvern">WyvernChat</option><option value="taverncard">TavernCard</option><option value="risu">RisuRealm</option><option value="xstavern">像素酒馆</option></select></label>
+          <div class="btn-row"><button class="btn secondary" id="saveDownloadConfigBtn">保存下载设置</button><button class="btn primary" id="runDownloadBtn">立即下载推荐榜</button></div>
+          <p class="hint" id="downloadProgress">下载内容为 SillyTavern V2 标准角色卡（PNG + JSON），可在「下载管理」中查看。</p>
+        </div>
+
+        <div class="setting-group">
+          <h3>显示偏好</h3>
+          <label class="switch-row"><span>列表自动翻译名称和简介</span><input type="checkbox" id="autoListSwitch" checked></label>
+          <label class="switch-row"><span>打开详情时自动翻译全部字段</span><input type="checkbox" id="autoDetailSwitch" checked></label>
+          <label class="switch-row"><span>列表显示背景大封面</span><input type="checkbox" id="coverSwitch" checked></label>
+        </div>
+
+        <div class="setting-group">
+          <h3>数据与缓存</h3>
+          <label class="switch-row"><span>自动缓存角色卡图像与简介<small>二次打开秒开，断网也能浏览看过的内容</small></span><input type="checkbox" id="autoCacheSwitch" checked></label>
+          <div class="cache-stat-grid" id="cacheStatGrid">
+            <div class="cache-stat" id="cacheStatData"><small>角色卡数据（端侧）</small><strong id="cacheStatDataVal">0 KB</strong></div>
+            <div class="cache-stat" id="cacheStatImgs"><small>图片缓存</small><strong id="cacheStatImgsVal">0 MB</strong></div>
+            <div class="cache-stat" id="cacheStatTrans"><small>翻译缓存</small><strong id="cacheStatTransVal">0 条</strong></div>
+            <div class="cache-stat" id="cacheStatTotal"><small>共约占用</small><strong id="cacheStatTotalVal">0 MB</strong></div>
+          </div>
+          <label class="field"><span>缓存策略</span>
+            <select id="cachePolicySelect">
+              <option value="smart">智能缓存（默认）</option>
+              <option value="wifi">仅 Wi-Fi 下缓存</option>
+            </select>
+          </label>
+          <div class="stat-row"><span>收藏数量</span><strong id="settingFavCount">0</strong></div>
+          <div class="stat-row"><span>离线库角色卡</span><strong id="settingOfflineCount">0</strong></div>
+          <div class="btn-row">
+            <button class="btn secondary" id="clearImagesBtn">清理图片缓存</button>
+            <button class="btn secondary" id="clearTranslateBtn">清空翻译缓存</button>
+            <button class="btn danger" id="clearAllCacheBtn">清理全部缓存</button>
+            <button class="btn danger" id="clearFavBtn">清空收藏</button>
+          </div>
+          <p class="hint">清理缓存不影响收藏与设置；清理后首次浏览会重新下载。离线库通过 <code>node crawl.js --pages 5</code> 抓取到 <code>data/*.jsonl</code> 后可用。</p>
+        </div>
+        <div class="setting-group">
+          <h3>关于</h3>
+          <p class="hint">亿卡通 网页版 v1.3 · 非官方工具，浏览公开角色卡，不含聊天与角色创建功能。需要登录的外部站点请使用顶部「站点登录」独立模块。若页面异常（弹窗打不开、样式错乱），可点击下方按钮清理缓存并刷新。</p>
+          <div class="btn-row">
+            <button class="btn secondary" id="cacheResetBtn">清理缓存并刷新</button>
+            <button class="btn secondary" id="settingsAuthBtn">打开站点登录</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 下载管理弹窗 -->
+  <div class="modal-overlay" id="downloadsOverlay" hidden>
+    <div class="modal-backdrop" data-close="downloads"></div>
+    <div class="modal" role="dialog" aria-modal="true" aria-label="下载管理">
+      <div class="modal-head"><h2>下载管理</h2><button class="icon-btn" data-close="downloads" aria-label="关闭">×</button></div>
+      <div class="modal-body">
+        <div class="offline-card">
+          <div class="offline-num" id="downloadFileCount">0</div>
+          <div>个角色卡文件</div>
+          <small id="downloadDirLabel">downloads/</small>
+        </div>
+        <div class="progress-bar" id="downloadProgressBar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" hidden><div class="progress-fill" id="downloadProgressFill"></div><span id="downloadProgressText"></span></div>
+        <div class="weak-net-bar" id="weakNetBar" hidden>弱网模式：已自动降低并发，下载速度可能较慢</div>
+        <div class="task-area" id="taskArea">
+          <div class="task-bar" id="taskBar" hidden>
+            <strong>任务区</strong>
+            <span id="taskSummaryText"></span>
+            <button class="task-btn danger" id="taskCancelBtn" hidden>取消任务</button>
+            <button class="task-btn" id="taskRetryFailedBtn" hidden>重试全部失败</button>
+          </div>
+          <div class="task-list" id="taskList" aria-live="polite"></div>
+          <div class="task-summary" id="taskDoneSummary" hidden></div>
+          <div class="resume-bar" id="resumeBar" hidden>
+            <span id="resumeBarText"></span>
+            <button class="task-btn" id="resumeBtn">继续下载</button>
+          </div>
+        </div>
+        <div class="btn-row">
+          <button class="btn primary" id="dlRunBtn">下载推荐榜</button>
+          <button class="btn secondary" id="dlRefreshBtn">刷新列表</button>
+          <button class="btn danger" id="dlClearBtn">清空目录</button>
+        </div>
+        <div class="file-list" id="downloadFileList"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 离线库弹窗 -->
+  <div class="modal-overlay" id="offlineOverlay" hidden>
+    <div class="modal-backdrop" data-close="offline"></div>
+    <div class="modal" role="dialog" aria-modal="true" aria-label="离线库">
+      <div class="modal-head"><h2>离线库</h2><button class="icon-btn" data-close="offline" aria-label="关闭">×</button></div>
+      <div class="modal-body">
+        <div class="offline-card">
+          <div class="offline-num" id="offlineNum">0</div>
+          <div>张已缓存角色卡</div>
+          <small id="offlineFiles">data/ 目录暂无 .jsonl 文件</small>
+        </div>
+        <p class="hint">在项目目录运行 <code>node crawl.js --pages 5 --limit 24</code> 抓取公开角色卡，之后即可在无网络或上游不可用时离线浏览、搜索与筛选。</p>
+        <div class="btn-row">
+          <button class="btn primary" id="useOnlineBtn">使用在线数据</button>
+          <button class="btn secondary" id="useOfflineBtn">进入离线库</button>
+        </div>
+        <button class="btn ghost full-btn" id="refreshOfflineBtn">重新扫描离线库</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" hidden></div>
+  <script src="/app.js?v=18"></script>
+</body>
+</html>
