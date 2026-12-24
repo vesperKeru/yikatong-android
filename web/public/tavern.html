@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#F7F5FB">
+  <meta name="description" content="亿卡通 · 内置酒馆聊天 · 与角色卡对话">
+  <title>酒馆聊天 · 亿卡通</title>
+  <script>
+    /* 防白闪：与 index.html 同模式，明亮为绝对默认（主题设置与主站共享 wyvern_zh_settings_v1） */
+    (function () {
+      try {
+        var s = JSON.parse(localStorage.getItem('wyvern_zh_settings_v1') || '{}');
+        var t = s.theme || 'light';
+        var dark = t === 'dark' || (t === 'auto' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+        if (dark) document.documentElement.dataset.theme = 'dark';
+        var m = document.querySelector('meta[name="theme-color"]');
+        if (m) m.content = dark ? '#0E0C17' : '#F7F5FB';
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icon-192.png">
+  <link rel="stylesheet" href="/styles.css?v=19">
+  <link rel="stylesheet" href="/tavern.css?v=19">
+</head>
+<body>
+  <div id="tavApp">
+    <!-- 顶栏（玻璃） -->
+    <header class="tav-topbar">
+      <div class="tav-topbar-inner">
+        <button id="tavBackBtn" class="icon-btn" title="返回" aria-label="返回">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 5l-7 7 7 7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+        <div class="tav-topbar-title" id="tavTopTitle">
+          <img id="tavTopAvatar" class="tav-top-avatar" alt="" hidden>
+          <span class="tav-top-name" id="tavTopName">酒馆聊天</span>
+        </div>
+        <div class="tav-topbar-actions">
+          <button id="tavHomeBtn" class="icon-btn" title="会话列表" aria-label="会话列表">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M4 6h16M4 12h16M4 18h10" stroke-linecap="round"/></svg>
+          </button>
+          <button id="tavSettingsBtn" class="icon-btn" title="设置" aria-label="设置">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1-1.9 1.9-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V20h-2.7v-.1a1.6 1.6 0 0 0-1-1.5 1.6 1.6 0 0 0-1.8.3l-.1.1-1.9-1.9.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H4v-2.7h.1a1.6 1.6 0 0 0 1.5-1 1.6 1.6 0 0 0-.3-1.8l-.1-.1 1.9-1.9.1.1a1.6 1.6 0 0 0 1.8.3H9a1.6 1.6 0 0 0 1-1.5V4h2.7v.1a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1 1.9 1.9-.1.1a1.6 1.6 0 0 0-.3 1.8V9a1.6 1.6 0 0 0 1.5 1H20v2.7h-.1a1.6 1.6 0 0 0-1.5 1Z"/></svg>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- 主区：home=会话列表 / chat=聊天视图 -->
+    <main id="tavMain" class="tav-main">
+      <!-- 会话列表视图 -->
+      <section id="tavHome" class="tav-home" hidden>
+        <div class="tav-home-inner">
+          <div class="tav-home-head">
+            <h1>酒馆聊天</h1>
+            <button class="btn primary" id="tavNewChatBtn">＋ 新对话</button>
+          </div>
+          <div id="tavSessionGroups" class="tav-session-groups"></div>
+          <div class="empty-state" id="tavHomeEmpty" hidden>
+            <div class="empty-emoji">✦</div>
+            <h3 id="tavHomeEmptyTitle">选择一张角色卡开始对话</h3>
+            <p id="tavHomeEmptyDesc">站内挑选，或导入本地 PNG / JSON 角色卡；API 支持 DeepSeek 等 OpenAI 兼容接口，Key 只存本机</p>
+            <div class="btn-row" style="justify-content:center">
+              <button class="btn primary" id="tavEmptyPickBtn">打开角色选择</button>
+              <button class="btn secondary" id="tavEmptySetupBtn">打开设置</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 聊天视图 -->
+      <section id="tavChat" class="tav-chat" hidden>
+        <div class="tav-msgs" id="tavMsgs" role="log"></div>
+        <div class="empty-state" id="tavChatEmpty" hidden>
+          <div class="empty-emoji" id="tavChatEmptyIcon">✦</div>
+          <h3 id="tavChatEmptyTitle">打个招呼吧</h3>
+          <p id="tavChatEmptyDesc"></p>
+          <button class="btn primary" id="tavChatEmptyBtn" hidden></button>
+        </div>
+        <button id="tavBottomChip" class="tav-bottom-chip" hidden>↓ 回到底部</button>
+      </section>
+    </main>
+
+    <!-- 离线横幅（输入栏上方 sticky） -->
+    <div class="tav-net-bar" id="tavNetBar" role="status" hidden>网络已断开，回复已暂停</div>
+
+    <!-- 输入栏（玻璃） -->
+    <div class="tav-inputbar" id="tavInputbar">
+      <div class="tav-inputbar-inner">
+        <textarea id="tavInput" class="tav-input" rows="1" placeholder="输入消息…" enterkeyhint="send" aria-label="消息输入框"></textarea>
+        <button id="tavSendBtn" class="tav-send" title="发送" aria-label="发送" disabled>
+          <svg id="tavSendIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h13M13 6l6 6-6 6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span id="tavStopIcon" hidden>■</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- 会话菜单（聊天顶栏中部触发） -->
+    <div class="tav-overlay" id="tavMenuOverlay" hidden>
+      <div class="tav-backdrop" data-tav-close="menu"></div>
+      <div class="modal small tav-modal" role="dialog" aria-modal="true" aria-label="会话菜单">
+        <div class="modal-head"><h2 id="tavMenuTitle">会话菜单</h2><button class="icon-btn" data-tav-close="menu" aria-label="关闭">×</button></div>
+        <div class="modal-body">
+          <div class="export-options">
+            <button class="export-option" id="tavMenuRename"><strong>重命名会话</strong><small>修改会话名称</small></button>
+            <button class="export-option" id="tavMenuBranch"><strong>新建分支会话</strong><small>同一角色的另一条剧情线</small></button>
+            <button class="export-option" id="tavMenuSwitch"><strong>切换 / 新建会话…</strong><small>查看该角色的全部分支</small></button>
+            <button class="export-option" id="tavMenuExport"><strong>导出记录</strong><small>JSON 备份 / Markdown 阅读</small></button>
+            <button class="export-option" id="tavMenuClear"><strong>清空消息</strong><small>保留会话，开场白会重新填入</small></button>
+            <button class="export-option" id="tavMenuDelete"><strong>删除会话</strong><small class="tav-danger-text">删除后不可撤销</small></button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 导出选择 -->
+    <div class="tav-overlay" id="tavExportOverlay" hidden>
+      <div class="tav-backdrop" data-tav-close="export"></div>
+      <div class="modal small tav-modal" role="dialog" aria-modal="true" aria-label="导出聊天记录">
+        <div class="modal-head"><h2>导出记录</h2><button class="icon-btn" data-tav-close="export" aria-label="关闭">×</button></div>
+        <div class="modal-body">
+          <div class="export-options">
+            <button class="export-option" id="tavExportJson"><strong>JSON</strong><small>完整会话（角色卡元信息 + 全部消息），可备份/迁移</small></button>
+            <button class="export-option" id="tavExportMd"><strong>Markdown</strong><small>按楼层排列，适合阅读与分享</small></button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 设置面板 -->
+    <div class="tav-overlay" id="tavSettingsOverlay" hidden>
+      <div class="tav-backdrop" data-tav-close="settings"></div>
+      <div class="modal tav-modal" role="dialog" aria-modal="true" aria-label="酒馆设置">
+        <div class="modal-head"><h2>酒馆设置</h2><button class="icon-btn" data-tav-close="settings" aria-label="关闭">×</button></div>
+        <div class="modal-body">
+          <div class="setting-group">
+            <h3>连接</h3>
+            <label class="field"><span>接口地址（OpenAI 兼容）</span><input id="tavSetBaseUrl" type="url" placeholder="https://api.deepseek.com/v1" autocomplete="off"></label>
+            <label class="field"><span>模型名称</span><input id="tavSetModel" type="text" placeholder="deepseek-chat" autocomplete="off"></label>
+            <label class="field"><span>API Key</span>
+              <span class="tav-key-row"><input id="tavSetApiKey" type="password" placeholder="sk-..." autocomplete="off"><button type="button" class="tav-key-toggle" id="tavKeyToggle">显示</button></span>
+            </label>
+            <div class="btn-row">
+              <button class="btn secondary" id="tavTestBtn">测试连接</button>
+              <span class="auth-badge off" id="tavTestBadge" hidden></span>
+            </div>
+            <p class="hint">Key 仅保存在本机浏览器（localStorage），不会上传到亿卡通服务器；支持 DeepSeek 等任意 OpenAI 兼容接口，部分本地网关可免 Key。</p>
+          </div>
+          <div class="setting-group">
+            <h3>生成参数</h3>
+            <label class="field"><span>温度 <b id="tavTempVal">0.7</b></span><input id="tavSetTemp" type="range" min="0" max="2" step="0.1" value="0.7"></label>
+            <label class="field"><span>最大回复 tokens（16–8192）</span><input id="tavSetMaxTokens" type="number" min="16" max="8192" value="1024"></label>
+            <label class="field"><span>上下文携带轮数（2–100）</span><input id="tavSetTurns" type="number" min="2" max="100" value="20"></label>
+            <label class="switch-row"><span>流式输出<small>逐字显示回复（推荐）</small></span><input type="checkbox" id="tavSetStream" checked></label>
+            <label class="switch-row tav-desktop-only"><span>回车发送<small>仅桌面端生效；移动端 Enter 一律换行</small></span><input type="checkbox" id="tavSetEnterSend" checked></label>
+          </div>
+          <div class="setting-group">
+            <h3>身份</h3>
+            <label class="field"><span>你的名字</span><input id="tavSetUserName" type="text" placeholder="你" autocomplete="off"></label>
+            <p class="hint">将替换开场白与提示词中的 {{user}}；修改不影响已有消息。</p>
+          </div>
+          <div class="setting-group">
+            <h3>高级</h3>
+            <div class="stat-row"><span>会话数 / 数据占用</span><strong id="tavStorageStat">0 / 0 KB</strong></div>
+            <p class="hint" id="tavStorageWarn" hidden>存储空间即将用尽，建议清理或导出旧会话</p>
+            <p class="hint">需要完整功能（预设、世界书、扩展）？<button type="button" class="tav-link" id="tavFullTavernBtn">打开完整版酒馆 ↗</button>（独立于本站数据）</p>
+            <div class="btn-row"><button class="btn danger" id="tavClearAllBtn">清空全部会话</button></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 角色选择抽屉 -->
+    <div class="tav-overlay tav-sheet-overlay" id="tavCardsOverlay" hidden>
+      <div class="tav-backdrop" data-tav-close="cards"></div>
+      <div class="tav-sheet" role="dialog" aria-modal="true" aria-label="选择角色卡">
+        <div class="tav-sheet-grabber" aria-hidden="true"></div>
+        <div class="tav-sheet-head">
+          <div class="segmented full" id="tavCardTabs" role="tablist">
+            <button class="seg active" data-tavtab="site" role="tab">站内</button>
+            <button class="seg" data-tavtab="fav" role="tab">收藏</button>
+            <button class="seg" data-tavtab="local" role="tab">导入</button>
+          </div>
+          <button class="icon-btn" data-tav-close="cards" aria-label="关闭">×</button>
+        </div>
+        <div class="tav-sheet-search" id="tavCardSearchWrap">
+          <input id="tavCardSearch" type="search" placeholder="搜索角色名…" autocomplete="off">
+        </div>
+        <div class="tav-sheet-body">
+          <div class="tav-card-list" id="tavCardList"></div>
+          <div class="tav-load-more"><button class="btn ghost" id="tavCardMoreBtn" hidden>加载更多</button></div>
+        </div>
+        <input type="file" id="tavImportFile" accept=".png,.json,application/json,image/png" hidden>
+      </div>
+    </div>
+  </div>
+
+  <!-- 消息操作条（fixed 浮层） -->
+  <div class="tav-actionbar" id="tavActionBar" hidden></div>
+  <div class="toast" id="tavToast" hidden></div>
+  <div class="tav-sr-live" id="tavSrLive" aria-live="polite" hidden></div>
+
+  <script src="/tavern.js?v=19"></script>
+</body>
+</html>

@@ -1,7 +1,7 @@
 'use strict';
 
 const $ = (id) => document.getElementById(id);
-const APP_VER = '18'; // v18：酒馆入场改 POST /api/tavern/enter 凭码种 cookie（线上网关剥 query，URL 通道失效）
+const APP_VER = '19'; // v19：内置酒馆聊天模块上线（/tavern.html 为主入口），外挂完整版保留为次级入口
 // HTML/JS 版本错配自愈：script src 不含 ?v=APP_VER 时强制刷新一次（sessionStorage 防循环）
 function checkScriptVersion() {
   try {
@@ -1834,40 +1834,51 @@ async function loadFeatures() {
   } catch (_) { state.features = { tavern: false }; } // 接口失败默认 false，不阻塞首页
   applyFeatureUI();
 }
-// v18：线上网关对 /tavern/* 同样剥 query，URL 带 sharecode 不可依赖。
-// 入场改为 POST /api/tavern/enter（body 带分享码）→ 服务端校验后种 HttpOnly cookie → 再整页跳转。
-async function enterTavern() {
+// v19：内置酒馆聊天模块成为唯一主入口，直接整页跳转 /tavern.html（会话与设置全在本地，不依赖服务端酒馆进程）。
+// 详情页入口携带当前卡 id（?card=），酒馆页自动新建/进入该角色的会话；sharecode 经 query 传递并由酒馆页持久化。
+function enterTavern(fromDetail) {
+  if (!state.features.tavern) { toast('酒馆功能尚未开放，敬请期待'); return; }
+  const params = new URLSearchParams();
+  if (SHARE_CODE) params.set('sharecode', SHARE_CODE);
+  if (fromDetail && state.detail && state.detail.id) {
+    params.set('card', state.detail.id);
+    if (state.detailSource) params.set('source', state.detailSource);
+  }
+  const qs = params.toString();
+  location.href = '/tavern.html' + (qs ? '?' + qs : '');
+}
+
+// 外挂完整版酒馆（保留 v18 流程）：POST /api/tavern/enter 凭分享码种 HttpOnly cookie 后整页跳转。
+// 仅作为次级入口（设置弹窗「完整版酒馆」组），与内置酒馆的会话、Key 互不相通。
+async function enterFullTavern() {
   if (!state.features.tavern) { toast('酒馆功能尚未开放，敬请期待'); return; }
   if (state.enteringTavern) return; // 入场请求中，防重复点击
   state.enteringTavern = true;
-  const teaser = $('tavernTeaser');
-  const teaserText = $('tavernTeaserText');
-  const chatBtn = $('detailChatBtn');
-  const oldTeaser = teaserText.textContent;
-  const oldChat = chatBtn.textContent;
-  teaserText.textContent = '入场中…';
-  chatBtn.textContent = '入场中…';
+  const btn = $('fullTavernBtn');
+  const oldText = btn ? btn.textContent : '';
+  if (btn) btn.textContent = '入场中…';
   try {
     const d = await postJson('/api/tavern/enter', { sharecode: SHARE_CODE });
-    window.location.href = d.url || '/tavern/';
+    window.open(d.url || '/tavern/', '_blank');
   } catch (e) {
     state.enteringTavern = false;
-    teaserText.textContent = oldTeaser;
-    chatBtn.textContent = oldChat;
+    if (btn) btn.textContent = oldText;
     toast(e.message === '分享码不正确' ? '分享码不正确，请通过分享链接进入' : (e.message || '进入酒馆失败，请稍后重试'));
   }
+  if (state.enteringTavern) state.enteringTavern = false;
+  if (btn) btn.textContent = oldText;
 }
 function applyFeatureUI() {
   const on = !!state.features.tavern;
   const teaser = $('tavernTeaser');
   teaser.classList.toggle('enabled', on);
-  $('tavernTeaserText').textContent = on ? '进入酒馆' : '酒馆 · 敬请期待';
+  $('tavernTeaserText').textContent = on ? '酒馆聊天' : '酒馆聊天 · 敬请期待';
   teaser.setAttribute('aria-label', on ? '进入酒馆聊天' : '酒馆聊天功能，即将上线');
   const chatBtn = $('detailChatBtn');
   chatBtn.classList.toggle('enabled', on);
   chatBtn.classList.toggle('chat-soon', !on);
   chatBtn.setAttribute('aria-disabled', String(!on));
-  chatBtn.title = on ? '前往酒馆与本角色聊天（可先导出角色卡再在酒馆中导入）' : '酒馆功能开发中，上线后可直接与本角色对话';
+  chatBtn.title = on ? '前往内置酒馆，直接与本角色聊天' : '酒馆功能开发中，上线后可直接与本角色对话';
   chatBtn.textContent = on ? '去酒馆聊天' : '开始聊天（即将上线）';
   // 开启当天的老用户只提示一次
   if (on && !localStorage.getItem('yk_tavern_toast')) {
@@ -2361,9 +2372,10 @@ function bindEvents() {
   });
   $('clearAllCacheBtn').addEventListener('click', clearAllCaches);
 
-  /* ---------- 酒馆入口：v18 改 POST 入场（凭分享码种 cookie 后整页跳转） ---------- */
-  $('tavernTeaser').addEventListener('click', enterTavern);
-  $('detailChatBtn').addEventListener('click', enterTavern);
+  /* ---------- 酒馆入口：v19 内置酒馆为主入口（整页跳转 /tavern.html），完整版走 enterFullTavern ---------- */
+  $('tavernTeaser').addEventListener('click', () => enterTavern(false));
+  $('detailChatBtn').addEventListener('click', () => enterTavern(true));
+  $('fullTavernBtn')?.addEventListener('click', enterFullTavern);
   $('downloadFileList').addEventListener('click', async (e) => {
     const btn = e.target.closest('[data-delfile]');
     if (!btn) return;

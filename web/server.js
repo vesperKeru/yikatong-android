@@ -175,6 +175,102 @@ function readBody(req, maxBytes = 2 * 1024 * 1024) {  return new Promise((resolv
   });
 }
 
+/* ---------- 内置酒馆聊天代理：转发到 OpenAI 兼容 /chat/completions（SSE 流式透传） ----------
+ * 零依赖风格：用 Node 18+ 全局 fetch；请求体限 512KB；连接+首字节 120s 超时（AbortController）。
+ * 上游错误统一返回结构化 JSON { error, upstream_status?, message }；流式期间逐块 pipe 不缓冲。 */
+const TAVERN_CHAT_BODY_LIMIT = 512 * 1024;
+const TAVERN_CHAT_TIMEOUT = 120000;
+
+function tavernChatTryEnd(res) {
+  try { if (!res.writableEnded) res.end(); } catch (_) {}
+}
+
+async function handleTavernChat(req, res) {
+  let body;
+  try {
+    body = await readBody(req, TAVERN_CHAT_BODY_LIMIT);
+  } catch (e) {
+    return sendJson(res, 400, { error: 'bad_request', message: e.message || '请求体错误' });
+  }
+  const baseUrl = String((body && body.baseUrl) || '').trim().replace(/\/+$/, '');
+  const apiKey = String((body && body.apiKey) || '');
+  const model = String((body && body.model) || '').trim();
+  const messages = Array.isArray(body && body.messages) ? body.messages : null;
+  if (!/^https?:\/\//i.test(baseUrl)) {
+    return sendJson(res, 400, { error: 'invalid_base_url', message: '接口地址需以 http(s):// 开头' });
+  }
+  if (!model) return sendJson(res, 400, { error: 'invalid_model', message: '缺少模型名称' });
+  if (!messages || !messages.length || !messages.every((m) => m && typeof m.content === 'string' && m.role)) {
+    return sendJson(res, 400, { error: 'invalid_messages', message: '对话内容格式错误' });
+  }
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => { try { controller.abort(); } catch (_) {} }, TAVERN_CHAT_TIMEOUT);
+  let clientGone = false;
+  req.on('close', () => { clientGone = true; try { controller.abort(); } catch (_) {} });
+
+  let upstream;
+  try {
+    upstream = await fetch(`${baseUrl}/chat/completions`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}),
+      },
+      body: JSON.stringify({
+        model,
+        messages,
+        temperature: typeof body.temperature === 'number' ? body.temperature : 0.7,
+        max_tokens: Number(body.maxTokens) || 1024,
+        stream: body.stream !== false,
+      }),
+      signal: controller.signal,
+    });
+  } catch (err) {
+    clearTimeout(timer);
+    if (clientGone) return tavernChatTryEnd(res);
+    const msg = err && err.name === 'AbortError'
+      ? '上游请求超时（120 秒无响应）'
+      : `无法访问上游接口：${err.message}`;
+    return sendJson(res, 502, { error: 'upstream_unreachable', message: msg });
+  }
+  clearTimeout(timer);
+
+  if (!upstream.ok) {
+    let detail = '';
+    try { detail = (await upstream.text()).slice(0, 2000); } catch (_) {}
+    let parsed = null;
+    try { parsed = JSON.parse(detail); } catch (_) {}
+    const msg = (parsed && ((parsed.error && parsed.error.message) || parsed.message)) || detail || `上游返回 ${upstream.status}`;
+    return sendJson(res, upstream.status, { error: 'upstream_error', upstream_status: upstream.status, message: msg });
+  }
+
+  if (body.stream === false) {
+    let data;
+    try { data = await upstream.json(); } catch (_) {
+      return sendJson(res, 502, { error: 'upstream_error', message: '上游响应解析失败' });
+    }
+    return sendJson(res, 200, data);
+  }
+
+  // 流式透传：SSE 逐块 pipe，不缓冲
+  res.writeHead(200, {
+    'Content-Type': 'text/event-stream; charset=utf-8',
+    'Cache-Control': 'no-store',
+    'Connection': 'keep-alive',
+    'X-Accel-Buffering': 'no',
+  });
+  try {
+    const reader = upstream.body.getReader();
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done || clientGone) break;
+      res.write(Buffer.from(value));
+    }
+  } catch (_) {}
+  tavernChatTryEnd(res);
+}
+
 function serveStatic(req, res, pathname) {
   let rel = decodeURIComponent(pathname);
   if (rel === '/' || rel === '') rel = '/index.html';
@@ -244,6 +340,11 @@ async function handleApi(req, res, url) {
       return sendJson(res, 400, { ok: false, error: e.message || '请求体错误' });
     }
   }
+  /* ---------- 内置酒馆聊天代理（OpenAI 兼容转发，SSE 流式透传） ---------- */
+  if (p === '/api/tavern-chat/completions' && method === 'POST') {
+    return await handleTavernChat(req, res);
+  }
+
   if (p.startsWith('/api/tavern/')) {
     // 其余酒馆业务路由统一 stub：未开放一律 503，接口形状保持稳定
     return sendJson(res, 503, { error: '酒馆功能尚未开放，敬请期待', feature: 'tavern', path: p });

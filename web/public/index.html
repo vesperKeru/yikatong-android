@@ -24,7 +24,7 @@
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="icon" href="/icon-192.png">
   <link rel="apple-touch-icon" href="/icon-192.png">
-  <link rel="stylesheet" href="/styles.css?v=18">
+  <link rel="stylesheet" href="/styles.css?v=19">
 </head>
 <body>
   <div id="app">
@@ -159,7 +159,7 @@
       </div>
       <div class="detail-toolbar">
         <button class="btn chat-soon" id="detailChatBtn" data-feature="tavern" aria-disabled="true" aria-describedby="chatTip" title="酒馆功能开发中，上线后可直接与本角色对话">开始聊天（即将上线）</button>
-        <span id="chatTip">酒馆功能开发中，上线后可直接与本角色对话；已收藏的角色卡上线后可直接开聊</span>
+        <span id="chatTip">进入内置酒馆聊天，直接与本角色对话；会话与 API 设置保存在本机浏览器</span>
         <button class="btn primary" id="detailTransBtn">翻译全部</button>
         <button class="btn ghost" id="detailFavBtn">☆ 收藏</button>
         <button class="btn ghost" id="detailExportBtn">导出角色卡</button>
@@ -299,6 +299,11 @@
           <p class="hint">清理缓存不影响收藏与设置；清理后首次浏览会重新下载。离线库通过 <code>node crawl.js --pages 5</code> 抓取到 <code>data/*.jsonl</code> 后可用。</p>
         </div>
         <div class="setting-group">
+          <h3>完整版酒馆</h3>
+          <p class="hint">需要预设、世界书、扩展等完整功能时，可打开外挂完整版酒馆（独立于本站数据，与内置酒馆的会话、Key 互不相通）。</p>
+          <div class="btn-row"><button class="btn secondary" id="fullTavernBtn">打开完整版酒馆 ↗</button></div>
+        </div>
+        <div class="setting-group">
           <h3>关于</h3>
           <p class="hint">亿卡通 网页版 v1.3 · 非官方工具，浏览公开角色卡，不含聊天与角色创建功能。需要登录的外部站点请使用顶部「站点登录」独立模块。若页面异常（弹窗打不开、样式错乱），可点击下方按钮清理缓存并刷新。</p>
           <div class="btn-row">
@@ -369,6 +374,6 @@
   </div>
 
   <div class="toast" id="toast" hidden></div>
-  <script src="/app.js?v=18"></script>
+  <script src="/app.js?v=19"></script>
 </body>
 </html>

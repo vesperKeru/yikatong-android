@@ -1,0 +1,633 @@
+/* ============================================================
+   亿卡通 · 内置酒馆聊天样式
+   依据 docs/TAVERN-VISUAL-SPEC.md v1.0。独立文件：顶部复制同源变量，保证脱离 styles.css 也可用。
+   约定：颜色字面量只在变量区；组件层一律引用变量。
+   WebView 硬约束：禁 inset: 简写 / CSS 嵌套 / :has() / dvh 单用；fixed 四向写法；动画仅 opacity/transform。
+   ============================================================ */
+
+:root {
+  /* ===== 同源变量（与 styles.css 一致） ===== */
+  --bg: #F7F5FB;
+  --bg-soft: #F1EEF8;
+  --surface: #FFFFFF;
+  --surface-2: #F4F2FA;
+  --surface-3: #EBE8F4;
+  --surface-hover: #F7F5FD;
+  --text: #221D38;
+  --text-soft: #4A4462;
+  --muted: #6E6884;
+  --dim: #9A94AE;
+  --on-accent: #FFFFFF;
+  --border: rgba(34, 29, 56, .08);
+  --border-strong: rgba(34, 29, 56, .16);
+  --accent-border: rgba(124, 92, 255, .35);
+  --accent: #7C5CFF;
+  --accent-strong: #6C3EF5;
+  --accent-strong-hover: #5B2FE0;
+  --accent-soft: rgba(124, 92, 255, .10);
+  --accent-softer: rgba(124, 92, 255, .06);
+  --gradient-brand: linear-gradient(135deg, #7C5CFF, #EA6EAE);
+  --gold: #B45309;
+  --gold-strong: #F59E0B;
+  --gold-soft: rgba(245, 158, 11, .12);
+  --gold-border: rgba(245, 158, 11, .35);
+  --danger: #DC3D43;
+  --danger-strong: #E5484D;
+  --danger-soft: rgba(229, 72, 77, .10);
+  --danger-border: rgba(229, 72, 77, .35);
+  --green: #17945C;
+  --green-soft: rgba(34, 197, 94, .12);
+  --green-border: rgba(34, 197, 94, .35);
+  --glass: rgba(255, 255, 255, .72);
+  --glass-fallback: rgba(255, 255, 255, .95);
+  --backdrop: rgba(28, 22, 54, .40);
+  --backdrop-fallback: rgba(28, 22, 54, .82);
+  --avatar-ring: #FFFFFF;
+  --shadow-sm: 0 1px 2px rgba(34, 29, 56, .05), 0 2px 8px rgba(34, 29, 56, .06);
+  --shadow: 0 4px 16px rgba(58, 42, 111, .10), 0 12px 32px rgba(58, 42, 111, .08);
+  --shadow-lg: 0 8px 24px rgba(58, 42, 111, .14), 0 24px 60px rgba(58, 42, 111, .16);
+  --shadow-accent: 0 4px 14px rgba(124, 92, 255, .30);
+  --ring: 0 0 0 3px rgba(124, 92, 255, .22);
+  --radius-xs: 8px;
+  --radius-sm: 12px;
+  --radius: 16px;
+  --radius-lg: 22px;
+  --radius-full: 999px;
+  --font-sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Roboto, sans-serif;
+  --fs-xs: 11px; --fs-sm: 12px; --fs-md: 13px; --fs-base: 14px;
+  --fs-lg: 15px; --fs-xl: 17px; --fs-2xl: 21px;
+  --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px;
+  --space-5: 24px; --space-6: 32px;
+  --ease-out: cubic-bezier(.2, .8, .2, 1);
+  --dur-fast: 150ms; --dur-base: 200ms; --dur-slow: 300ms;
+  --toast-bg: #221D38;
+  --toast-fg: #F2EFFA;
+
+  /* ===== 酒馆 · 聊天气泡 ===== */
+  --tav-bubble-user-bg: var(--accent-strong);
+  --tav-bubble-user-fg: #FFFFFF;
+  --tav-bubble-role-bg: var(--surface);
+  --tav-bubble-role-fg: var(--text-soft);
+  --tav-bubble-role-border: var(--border);
+  /* ===== 酒馆 · 流式 / 打字 ===== */
+  --tav-stream-cursor: var(--accent-strong);
+  --tav-typing-dot: var(--accent-strong);
+  --tav-stream-chunk-fade: 150ms;
+  /* ===== 酒馆 · 结构 ===== */
+  --tav-msg-avatar-ring: var(--avatar-ring);
+  --tav-time: var(--muted);
+  --tav-quote-bar: var(--accent-border);
+  --tav-input-bar-bg: var(--glass);
+  --tav-input-bar-bg-fallback: var(--glass-fallback);
+  --tav-field-bg: var(--surface-2);
+  /* ===== 酒馆 · 操作条 ===== */
+  --tav-actionbar-bg: var(--surface);
+  --tav-actionbar-border: var(--border-strong);
+  color-scheme: light;
+}
+
+[data-theme="dark"] {
+  --bg: #0E0C17;
+  --bg-soft: #0B0A12;
+  --surface: #171423;
+  --surface-2: #1F1B30;
+  --surface-3: #282345;
+  --surface-hover: #221E33;
+  --text: #F2EFFA;
+  --text-soft: #D8D2E8;
+  --muted: #A39CBB;
+  --dim: #736C8C;
+  --on-accent: #FFFFFF;
+  --border: rgba(255, 255, 255, .08);
+  --border-strong: rgba(255, 255, 255, .16);
+  --accent-border: rgba(167, 139, 250, .45);
+  --accent: #A78BFA;
+  --accent-strong: #8B5CF6;
+  --accent-strong-hover: #9A70FF;
+  --accent-soft: rgba(167, 139, 250, .14);
+  --accent-softer: rgba(167, 139, 250, .08);
+  --gradient-brand: linear-gradient(135deg, #8B5CF6, #D97FB0);
+  --gold: #F5B942;
+  --gold-strong: #F59E0B;
+  --gold-soft: rgba(245, 185, 66, .14);
+  --gold-border: rgba(245, 185, 66, .35);
+  --danger: #F87171;
+  --danger-strong: #F0424B;
+  --danger-soft: rgba(248, 113, 113, .14);
+  --danger-border: rgba(248, 113, 113, .4);
+  --green: #4ADE80;
+  --green-soft: rgba(74, 222, 128, .14);
+  --green-border: rgba(74, 222, 128, .35);
+  --glass: rgba(14, 12, 23, .72);
+  --glass-fallback: rgba(14, 12, 23, .95);
+  --backdrop: rgba(5, 4, 10, .66);
+  --backdrop-fallback: rgba(5, 4, 10, .82);
+  --avatar-ring: #FFFFFF;
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, .3), 0 2px 8px rgba(0, 0, 0, .25);
+  --shadow: 0 12px 32px rgba(0, 0, 0, .38);
+  --shadow-lg: 0 24px 60px rgba(0, 0, 0, .5);
+  --shadow-accent: 0 4px 14px rgba(139, 92, 246, .35);
+  --ring: 0 0 0 3px rgba(167, 139, 250, .28);
+  --toast-bg: var(--surface-3);
+  --toast-fg: var(--text);
+
+  /* 用户气泡单独调深：#7C3AED 对白字 ≈5.7:1 AA 达标 */
+  --tav-bubble-user-bg: #7C3AED;
+  --tav-bubble-user-fg: #FFFFFF;
+  --tav-bubble-role-bg: var(--surface);
+  --tav-bubble-role-fg: var(--text-soft);
+  --tav-bubble-role-border: var(--border);
+  --tav-stream-cursor: var(--accent);
+  --tav-typing-dot: var(--accent);
+  --tav-msg-avatar-ring: var(--avatar-ring);
+  --tav-time: var(--muted);
+  --tav-quote-bar: var(--accent-border);
+  --tav-input-bar-bg: var(--glass);
+  --tav-input-bar-bg-fallback: var(--glass-fallback);
+  --tav-field-bg: var(--surface-2);
+  --tav-actionbar-bg: var(--surface-2);
+  --tav-actionbar-border: var(--border-strong);
+  color-scheme: dark;
+}
+
+/* ---------- 基础 ---------- */
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body {
+  background: var(--bg);
+  color: var(--text);
+  font: var(--fs-base)/1.55 var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+}
+button, input, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; border: 0; background: none; }
+[hidden] { display: none !important; }
+::-webkit-scrollbar { width: 7px; height: 7px; }
+::-webkit-scrollbar-thumb { background: var(--scrollbar-thumb, rgba(34, 29, 56, .18)); border-radius: var(--radius-full); }
+::-webkit-scrollbar-track { background: transparent; }
+button:focus-visible, input:focus-visible, textarea:focus-visible, a:focus-visible, [tabindex]:focus-visible {
+  outline: none;
+  box-shadow: var(--ring);
+  border-radius: var(--radius-xs);
+}
+.tav-sr-live { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+
+/* ---------- 应用骨架：三段玻璃夹中间纸感 ---------- */
+#tavApp {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;   /* dvh 兜底：老 WebView 读前者 */
+  height: 100dvh;
+}
+.tav-main {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  display: flex;
+  flex-direction: column;
+}
+
+/* ---------- 顶栏（56px 玻璃） ---------- */
+.tav-topbar {
+  position: relative; z-index: 40;
+  height: 56px; flex-shrink: 0;
+  background: var(--glass);
+  border-bottom: 1px solid var(--border);
+}
+.tav-topbar-inner {
+  max-width: 820px; margin: 0 auto; height: 100%;
+  padding: 0 8px 0 6px;
+  display: flex; align-items: center; gap: 8px;
+}
+.tav-topbar-title {
+  flex: 1; min-width: 0;
+  display: flex; align-items: center; gap: 9px;
+  cursor: pointer;
+  padding: 6px 4px;
+  border-radius: var(--radius-sm);
+}
+.tav-top-avatar {
+  width: 32px; height: 32px; flex-shrink: 0;
+  border-radius: 10px; object-fit: cover;
+  border: 2px solid var(--tav-msg-avatar-ring);
+  background: var(--surface-3);
+}
+.tav-top-name {
+  font-size: var(--fs-lg); font-weight: 600;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.tav-topbar-actions { display: flex; align-items: center; gap: 2px; flex-shrink: 0; }
+
+/* ---------- 会话列表（home） ---------- */
+.tav-home { width: 100%; }
+.tav-home-inner {
+  max-width: 820px; margin: 0 auto; padding: 16px 16px 24px;
+}
+.tav-home-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  margin-bottom: 16px;
+}
+.tav-home-head h1 { margin: 0; font-size: var(--fs-2xl); }
+.tav-session-groups { display: flex; flex-direction: column; gap: 10px; }
+.tav-group { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow-sm); overflow: hidden; }
+.tav-group-head {
+  width: 100%; display: flex; align-items: center; gap: 10px;
+  padding: 10px 12px; text-align: left; min-height: 44px;
+}
+.tav-group-head:hover { background: var(--surface-hover); }
+.tav-group-head img, .tav-group-head .tav-av-fb { width: 36px; height: 36px; border-radius: var(--radius-sm); object-fit: cover; border: 2px solid var(--tav-msg-avatar-ring); background: var(--surface-3); flex-shrink: 0; }
+.tav-group-head .tav-av-fb { display: grid; place-items: center; font-weight: 700; color: var(--accent-strong); }
+.tav-group-title { flex: 1; min-width: 0; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tav-group-badge {
+  flex-shrink: 0; min-width: 18px; height: 18px; padding: 0 5px;
+  border-radius: var(--radius-full); background: var(--accent-soft); color: var(--accent-strong);
+  font-size: 10px; font-weight: 700; display: grid; place-items: center;
+}
+.tav-group-arrow { flex-shrink: 0; color: var(--dim); font-size: 12px; transition: transform var(--dur-base) ease; }
+.tav-group.closed .tav-group-arrow { transform: rotate(-90deg); }
+.tav-group.closed .tav-group-body { display: none; }
+.tav-group-body { border-top: 1px solid var(--border); }
+.tav-session-row {
+  width: 100%; display: flex; align-items: center; gap: 10px;
+  padding: 10px 12px; text-align: left; min-height: 56px;
+  border-bottom: 1px solid var(--border);
+  background: none;
+}
+.tav-session-row:last-child { border-bottom: 0; }
+.tav-session-row:hover { background: var(--surface-hover); }
+.tav-session-row.active { background: var(--accent-softer); }
+.tav-session-main { flex: 1; min-width: 0; }
+.tav-session-name { font-size: var(--fs-base); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tav-session-preview { margin-top: 2px; font-size: var(--fs-sm); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tav-session-time { flex-shrink: 0; font-size: var(--fs-xs); color: var(--tav-time); }
+.tav-session-more {
+  flex-shrink: 0; width: 32px; height: 32px; border-radius: var(--radius-full);
+  display: grid; place-items: center; color: var(--muted); font-size: 16px;
+}
+.tav-session-more:hover { background: var(--surface-3); color: var(--text); }
+
+/* ---------- 消息区 ---------- */
+.tav-chat { width: 100%; flex: 1; display: flex; flex-direction: column; min-height: 0; position: relative; }
+.tav-msgs {
+  flex: 1; min-height: 0;
+  padding: 12px 12px 16px;
+  display: flex; flex-direction: column; gap: 2px;
+}
+.tav-msg {
+  display: flex; gap: var(--space-2); padding: 4px 0;
+  align-items: flex-end;
+  animation: tav-msg-in 240ms var(--ease-out);
+}
+.tav-msg.user { flex-direction: row-reverse; }
+.tav-msg.compact { padding-top: 2px; }
+.tav-msg-avatar {
+  width: 36px; height: 36px; flex-shrink: 0;
+  border-radius: var(--radius-sm); object-fit: cover;
+  border: 2px solid var(--tav-msg-avatar-ring);
+  background: var(--surface-3); box-shadow: var(--shadow-sm);
+  visibility: hidden; /* 占位对齐：连续消息隐藏但保留宽度 */
+}
+.tav-msg-avatar.is-fallback {
+  visibility: visible;
+  display: grid; place-items: center;
+  font-size: 15px; font-weight: 700; color: var(--accent-strong);
+}
+.tav-msg.show-avatar .tav-msg-avatar { visibility: visible; }
+.tav-msg-col { display: flex; flex-direction: column; max-width: 78%; min-width: 0; }
+.tav-msg.user .tav-msg-col { align-items: flex-end; }
+.tav-greet-tag { font-size: var(--fs-xs); color: var(--muted); margin: 0 0 3px 2px; }
+.tav-bubble {
+  padding: 10px 14px;
+  border-radius: var(--radius);
+  font-size: var(--fs-base); line-height: 1.65;
+  word-break: break-word; overflow-wrap: anywhere; white-space: pre-wrap;
+  min-width: 0; max-width: 100%;
+}
+.tav-msg.user  .tav-bubble { border-bottom-right-radius: 6px; background: var(--tav-bubble-user-bg); color: var(--tav-bubble-user-fg); box-shadow: none; }
+.tav-msg.role  .tav-bubble { border-bottom-left-radius: 6px; background: var(--tav-bubble-role-bg); color: var(--tav-bubble-role-fg); border: 1px solid var(--tav-bubble-role-border); box-shadow: var(--shadow-sm); }
+.tav-time-line { margin-top: 2px; font-size: var(--fs-xs); color: var(--tav-time); padding: 0 4px; }
+.tav-stopped-note { display: block; margin-top: 4px; font-size: var(--fs-xs); opacity: .75; }
+.tav-msg.role .tav-stopped-note { color: var(--muted); }
+
+/* 错误气泡 */
+.tav-bubble.error {
+  background: var(--danger-soft);
+  border: 1px solid var(--danger-border);
+  color: var(--danger);
+  font-size: var(--fs-md);
+  box-shadow: none;
+}
+.tav-retry-btn {
+  color: var(--danger); text-decoration: underline; font-weight: 700;
+  background: none; border: 0; padding: 0; font-size: inherit; cursor: pointer;
+}
+.tav-hint-line { font-size: var(--fs-xs); color: var(--gold); margin-top: 6px; }
+
+/* 流式：三点打字（等待首 token） */
+.tav-typing { display: inline-flex; gap: 5px; padding: 14px 16px; }
+.tav-typing i {
+  width: 6px; height: 6px; border-radius: 50%;
+  background: var(--tav-typing-dot);
+  animation: tav-typing 1.2s infinite;
+}
+.tav-typing i:nth-child(2) { animation-delay: .15s; }
+.tav-typing i:nth-child(3) { animation-delay: .3s; }
+
+/* 流式光标（首 token 后） */
+.tav-cursor {
+  display: inline-block; width: 2px; height: 1.1em;
+  margin-left: 2px; vertical-align: text-bottom;
+  background: var(--tav-stream-cursor); border-radius: 1px;
+  animation: tav-blink 1s step-end infinite;
+}
+.tav-chunk { animation: tav-fadein var(--tav-stream-chunk-fade) ease; }
+@keyframes tav-fadein { from { opacity: 0; } to { opacity: 1; } }
+
+/* 回到底部 chip */
+.tav-bottom-chip {
+  position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%);
+  padding: 8px 16px; border-radius: var(--radius-full);
+  background: var(--tav-actionbar-bg); border: 1px solid var(--tav-actionbar-border);
+  box-shadow: var(--shadow-lg); color: var(--accent-strong); font-weight: 600; font-size: var(--fs-md);
+  z-index: 20;
+}
+
+/* ---------- 输入栏（玻璃 sticky bottom，四向定位，禁 inset:） ---------- */
+.tav-inputbar {
+  position: sticky; top: auto; right: 0; bottom: 0; left: 0;
+  flex-shrink: 0;
+  background: var(--tav-input-bar-bg);
+  border-top: 1px solid var(--border);
+}
+.tav-inputbar-inner {
+  max-width: 820px; margin: 0 auto;
+  padding: 10px 12px;
+  padding-bottom: 12px;
+  padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+  display: flex; gap: var(--space-2); align-items: flex-end;
+}
+.tav-input {
+  flex: 1; min-height: 40px; max-height: 120px; padding: 10px 14px;
+  border-radius: var(--radius); background: var(--tav-field-bg);
+  border: 1px solid var(--border); outline: none; resize: none;
+  font-size: 16px; line-height: 1.5; color: var(--text);
+  font-family: inherit;
+}
+.tav-input:focus { border-color: var(--accent); box-shadow: var(--ring); }
+.tav-input::placeholder { color: var(--dim); }
+.tav-send {
+  width: 40px; height: 40px; flex-shrink: 0;
+  border-radius: var(--radius-full);
+  background: var(--gradient-brand);
+  color: #FFFFFF;
+  display: grid; place-items: center;
+  transition: transform var(--dur-fast) ease, opacity var(--dur-fast) ease, background var(--dur-fast) ease;
+}
+.tav-send svg { width: 20px; height: 20px; }
+.tav-send:hover { box-shadow: var(--shadow-accent); }
+.tav-send:active { transform: scale(.93); }
+.tav-send:disabled { opacity: .45; pointer-events: none; }
+.tav-send.stopping {
+  background: var(--danger-soft);
+  border: 1px solid var(--danger-border);
+  color: var(--danger);
+  font-size: 13px;
+}
+#tavStopIcon { font-size: 12px; line-height: 1; }
+
+/* 离线横幅（weak-net-bar 规格） */
+.tav-net-bar {
+  flex-shrink: 0;
+  padding: 8px 12px; border-top: 1px solid var(--gold-border);
+  background: var(--gold-soft); font-size: var(--fs-sm); color: var(--gold);
+}
+
+/* ---------- 空状态 ---------- */
+.tav-chat .empty-state { margin: auto; padding: 40px 20px; }
+
+/* ---------- 覆盖层（面板 / 抽屉，四向定位） ---------- */
+.tav-overlay { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 90; display: grid; place-items: center; padding: 16px; }
+.tav-sheet-overlay { place-items: stretch; padding: 0; }
+.tav-backdrop { position: absolute; top: 0; right: 0; bottom: 0; left: 0; background: var(--backdrop); animation: tav-fadein .18s ease; }
+.tav-modal {
+  position: relative; width: min(480px, 100%); max-height: 88vh; overflow-y: auto;
+  background: var(--surface); border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg); animation: tav-fadein .18s ease;
+}
+
+/* 角色选择抽屉：手机底部 sheet / 桌面右侧滑入 */
+.tav-sheet {
+  position: absolute; top: auto; right: 0; bottom: 0; left: 0;
+  max-height: 82vh;
+  background: var(--bg);
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  box-shadow: var(--shadow-lg);
+  display: flex; flex-direction: column;
+  animation: tav-sheet-in 240ms var(--ease-out);
+  will-change: transform;
+}
+.tav-sheet-grabber { width: 40px; height: 5px; border-radius: var(--radius-full); background: var(--border-strong); margin: 10px auto 4px; flex-shrink: 0; }
+.tav-sheet-head {
+  display: flex; align-items: center; gap: 8px;
+  padding: 6px 12px 4px; flex-shrink: 0;
+}
+.tav-sheet-head .segmented { flex: 1; }
+.tav-sheet-search { padding: 8px 12px 6px; flex-shrink: 0; }
+.tav-sheet-search input {
+  width: 100%; height: 40px; padding: 0 14px;
+  background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius-sm);
+  outline: none;
+}
+.tav-sheet-search input:focus { border-color: var(--accent); box-shadow: var(--ring); }
+.tav-sheet-search input::placeholder { color: var(--dim); }
+.tav-sheet-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding: 4px 12px 16px; }
+.tav-card-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.tav-card {
+  position: relative; background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--radius); overflow: hidden; box-shadow: var(--shadow-sm);
+  display: flex; flex-direction: column;
+}
+.tav-card-head { display: flex; align-items: center; gap: 8px; padding: 10px 10px 0; }
+.tav-card-head img, .tav-card-head .tav-av-fb { width: 44px; height: 44px; border-radius: var(--radius-sm); object-fit: cover; border: 2px solid var(--tav-msg-avatar-ring); background: var(--surface-3); flex-shrink: 0; }
+.tav-card-head .tav-av-fb { display: grid; place-items: center; font-weight: 700; color: var(--accent-strong); }
+.tav-card-name { flex: 1; min-width: 0; font-size: var(--fs-md); font-weight: 600; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.tav-card-snippet { margin: 6px 10px 0; font-size: var(--fs-sm); color: var(--muted); line-height: 1.5; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; min-height: 2.9em; }
+.tav-card-foot { display: flex; align-items: center; justify-content: space-between; margin-top: auto; padding: 8px 10px 10px; gap: 6px; }
+.tav-card-tag { font-size: 10px; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tav-card-chat {
+  flex-shrink: 0; height: 30px; padding: 0 12px; border-radius: var(--radius-full);
+  background: var(--accent-soft); color: var(--accent-strong); font-size: var(--fs-sm); font-weight: 600;
+}
+.tav-card-chat:hover { background: var(--accent-softer); }
+.tav-card-del { flex-shrink: 0; height: 30px; padding: 0 10px; border-radius: var(--radius-full); background: var(--danger-soft); color: var(--danger); font-size: var(--fs-sm); }
+.tav-import-card {
+  border: 1.5px dashed var(--border-strong);
+  background: var(--surface-2);
+  border-radius: var(--radius);
+  min-height: 120px;
+  display: grid; place-items: center;
+  color: var(--muted); font-size: var(--fs-md); font-weight: 600;
+  padding: 14px; text-align: center;
+  width: 100%;
+}
+.tav-import-card:hover { color: var(--accent-strong); border-color: var(--accent-border); }
+.tav-import-card span { display: block; margin-top: 6px; font-size: var(--fs-xs); font-weight: 400; color: var(--muted); }
+.tav-load-more { display: flex; justify-content: center; padding: 12px 0 4px; }
+.tav-load-note { text-align: center; font-size: var(--fs-sm); color: var(--muted); padding: 10px 0; grid-column: 1 / -1; }
+
+/* ---------- 消息操作条 ---------- */
+.tav-actionbar {
+  position: fixed; top: 0; right: auto; bottom: auto; left: 0; z-index: 120;
+  display: flex; gap: 2px; padding: 4px;
+  background: var(--tav-actionbar-bg);
+  border: 1px solid var(--tav-actionbar-border);
+  border-radius: var(--radius-full);
+  box-shadow: var(--shadow-lg);
+}
+.tav-actionbar .icon-btn {
+  position: relative; width: 32px; height: 32px; border-radius: var(--radius-full);
+  color: var(--muted); font-size: 15px; display: grid; place-items: center;
+}
+/* pill 扩展热区：视觉 32px、命中 ≥44px */
+.tav-actionbar .icon-btn::before {
+  content: ""; position: absolute; top: -7px; right: -7px; bottom: -7px; left: -7px;
+}
+.tav-actionbar .icon-btn:hover { background: var(--surface-3); color: var(--text); }
+.tav-actionbar .icon-btn.danger:hover { background: var(--danger-soft); color: var(--danger); }
+.tav-actionbar .icon-btn:disabled { color: var(--dim); }
+
+/* ---------- 设置面板控件（复用全站规格） ---------- */
+.setting-group { margin-bottom: 20px; }
+.setting-group h3 { margin: 0 0 10px; font-size: var(--fs-sm); text-transform: uppercase; letter-spacing: .8px; color: var(--accent-strong); }
+.hint { margin: 8px 0 0; font-size: var(--fs-sm); color: var(--muted); line-height: 1.6; }
+.field { display: flex; flex-direction: column; gap: 5px; margin-bottom: 10px; font-size: var(--fs-sm); color: var(--muted); }
+.field input {
+  height: 36px; padding: 0 11px; border-radius: var(--radius-sm);
+  background: var(--surface-2); border: 1px solid var(--border); outline: none;
+}
+.field input::placeholder { color: var(--dim); }
+.field input:focus { border-color: var(--accent); box-shadow: var(--ring); }
+.field input[type="range"] { height: 28px; padding: 0; accent-color: var(--accent-strong); border: 0; background: none; box-shadow: none; }
+.switch-row { display: flex; align-items: center; justify-content: space-between; padding: 9px 0; border-bottom: 1px solid var(--border); font-size: var(--fs-md); cursor: pointer; }
+.switch-row small { display: block; font-size: var(--fs-xs); color: var(--muted); font-weight: 400; }
+.switch-row input { width: 18px; height: 18px; accent-color: var(--accent-strong); }
+.stat-row { display: flex; justify-content: space-between; padding: 7px 0; font-size: var(--fs-md); color: var(--muted); border-bottom: 1px solid var(--border); }
+.stat-row strong { color: var(--text); }
+.stat-row.warn strong { color: var(--gold); }
+.tav-key-row { display: flex; gap: 6px; }
+.tav-key-row input { flex: 1; min-width: 0; }
+.tav-key-toggle { flex-shrink: 0; height: 36px; padding: 0 12px; border-radius: var(--radius-sm); background: var(--surface-2); border: 1px solid var(--border); color: var(--muted); font-size: var(--fs-sm); }
+.tav-key-toggle:hover { color: var(--text); }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 36px; padding: 0 15px; border-radius: var(--radius-sm); font-size: var(--fs-md); font-weight: 600; transition: transform var(--dur-fast) ease, background var(--dur-base) ease, border-color var(--dur-base) ease; }
+.btn:active { transform: scale(.97); }
+.btn.primary { background: var(--accent-strong); color: var(--on-accent); }
+.btn.primary:hover { background: var(--accent-strong-hover); box-shadow: var(--shadow-accent); }
+.btn.secondary { background: var(--surface); border: 1px solid var(--border-strong); color: var(--text); }
+.btn.secondary:hover { background: var(--surface-2); }
+.btn.ghost { background: var(--surface-2); border: 1px solid var(--border); color: var(--muted); }
+.btn.ghost:hover { color: var(--text); background: var(--surface-3); }
+.btn.danger { background: var(--danger-soft); border: 1px solid var(--danger-border); color: var(--danger); }
+.btn-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; align-items: center; }
+.auth-badge { padding: 3px 9px; border-radius: var(--radius-full); font-size: var(--fs-xs); font-weight: 600; border: 1px solid var(--border); }
+.auth-badge.ok { background: var(--green-soft); color: var(--green); border-color: var(--green-border); }
+.auth-badge.warn { background: var(--gold-soft); color: var(--gold); border-color: var(--gold-border); }
+.auth-badge.off { background: var(--surface-2); color: var(--muted); }
+.auth-badge.bad { background: var(--danger-soft); color: var(--danger); border-color: var(--danger-border); }
+.tav-link { color: var(--accent-strong); text-decoration: underline; font-weight: 600; background: none; border: 0; padding: 0; font-size: inherit; }
+.segmented { display: inline-flex; padding: 3px; background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius-sm); gap: 2px; }
+.segmented.full { display: flex; width: 100%; }
+.segmented.full .seg { flex: 1; }
+.seg { padding: 5px 14px; border-radius: var(--radius-xs); color: var(--muted); font-size: var(--fs-md); font-weight: 500; transition: background var(--dur-base) ease, color var(--dur-base) ease; }
+.seg.active { background: var(--surface); color: var(--text); box-shadow: var(--shadow-sm); }
+[data-theme="dark"] .seg.active { background: var(--accent-strong); color: var(--on-accent); }
+.export-options { display: flex; flex-direction: column; gap: 9px; margin-top: 4px; }
+.export-option { width: 100%; text-align: left; padding: 12px 14px; border-radius: var(--radius-sm); background: var(--surface-2); border: 1px solid var(--border); transition: border-color var(--dur-fast) ease, background var(--dur-fast) ease; }
+.export-option:hover { border-color: var(--accent-border); background: var(--accent-softer); }
+.export-option strong { display: block; font-size: var(--fs-md); color: var(--text); }
+.export-option strong.tav-danger-text, .tav-danger-text { color: var(--danger); }
+.export-option small { display: block; margin-top: 3px; font-size: var(--fs-xs); color: var(--muted); }
+.modal-head { display: flex; align-items: center; justify-content: space-between; padding: 16px 18px; border-bottom: 1px solid var(--border); }
+.modal-head h2 { margin: 0; font-size: 16px; }
+.modal-body { padding: 16px 18px 22px; }
+.icon-btn { position: relative; width: 38px; height: 38px; border-radius: var(--radius-sm); display: grid; place-items: center; color: var(--muted); transition: background var(--dur-fast) ease, color var(--dur-fast) ease; }
+.icon-btn:hover { background: var(--surface-2); color: var(--text); }
+.icon-btn svg { width: 20px; height: 20px; }
+.empty-state { text-align: center; padding: 60px 20px; color: var(--muted); }
+.empty-emoji { font-size: 40px; color: var(--accent); margin-bottom: 10px; }
+.empty-state h3 { margin: 0 0 6px; color: var(--text); }
+.empty-state p { margin: 0 0 16px; font-size: var(--fs-md); }
+.toast {
+  position: fixed; left: 50%; bottom: 26px; transform: translateX(-50%); z-index: 130;
+  padding: 10px 18px; border-radius: 14px; background: var(--toast-bg); color: var(--toast-fg);
+  box-shadow: var(--shadow-lg); font-size: var(--fs-md); max-width: 90vw; text-align: center;
+  animation: tav-toastin .2s var(--ease-out);
+}
+.toast button { color: inherit; text-decoration: underline; font-weight: 700; background: none; border: 0; padding: 0; font-size: inherit; cursor: pointer; }
+@keyframes tav-toastin { from { opacity: 0; transform: translate(-50%, 8px); } to { opacity: 1; transform: translate(-50%, 0); } }
+
+/* ---------- 编辑态 ---------- */
+.tav-edit-box { width: 100%; display: flex; flex-direction: column; gap: 6px; }
+.tav-edit-area {
+  width: 100%; min-height: 72px; padding: 8px 10px;
+  border-radius: var(--radius-sm); background: var(--surface-2);
+  border: 1px solid var(--border); outline: none; resize: vertical;
+  font-size: var(--fs-base); line-height: 1.55; color: var(--text);
+}
+.tav-edit-area:focus { border-color: var(--accent); box-shadow: var(--ring); }
+.tav-edit-btns { display: flex; gap: 8px; justify-content: flex-end; }
+.tav-edit-btns .btn { height: 30px; padding: 0 12px; font-size: var(--fs-sm); }
+
+/* ---------- 动效 ---------- */
+@keyframes tav-msg-in { from { opacity: 0; transform: translateY(10px) scale(.98); } to { opacity: 1; transform: none; } }
+@keyframes tav-blink { 0%, 55% { opacity: 1; } 56%, 100% { opacity: 0; } }
+@keyframes tav-typing { 0%, 60%, 100% { transform: translateY(0); opacity: .4; } 30% { transform: translateY(-4px); opacity: 1; } }
+@keyframes tav-sheet-in { from { transform: translateY(100%); } to { transform: none; } }
+@keyframes tav-drawer-in { from { transform: translateX(8%); opacity: .5; } to { transform: none; opacity: 1; } }
+
+/* ---------- 玻璃层兜底：不支持 backdrop-filter 时用接近实底颜色 ---------- */
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .tav-topbar, .tav-inputbar { backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); }
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .tav-topbar, .tav-inputbar { background: var(--tav-input-bar-bg-fallback); }
+  .tav-backdrop { background: var(--backdrop-fallback); }
+}
+
+/* ---------- 桌面 / 横屏 ---------- */
+@media (min-width: 761px) {
+  .tav-msgs { padding: 16px 16px 20px; }
+  .tav-input { min-height: 40px; }
+  .tav-card-list { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  /* 抽屉：右侧滑入 */
+  .tav-sheet {
+    top: 0; bottom: 0; left: auto;
+    width: min(680px, 100%);
+    max-height: none;
+    border-radius: 0;
+    border-left: 1px solid var(--border-strong);
+    animation: tav-drawer-in 240ms var(--ease-out);
+  }
+  .tav-sheet-grabber { display: none; }
+}
+
+/* 手机窄屏卡片列表单列放不下时保持两列（默认），极窄降为 1 列 */
+@media (max-width: 380px) {
+  .tav-card-list { grid-template-columns: 1fr; }
+}
+/* 触屏设备隐藏桌面专属开关 */
+@media (pointer: coarse) {
+  .tav-desktop-only { display: none; }
+}
+
+/* ---------- 动效降级（必须） ---------- */
+@media (prefers-reduced-motion: reduce) {
+  .tav-msg { animation: none; }
+  .tav-typing i { animation: none; opacity: 1; }
+  .tav-cursor { animation: none; }
+  .tav-chunk { animation: none; }
+  .tav-sheet { animation: tav-fadein 120ms ease; }
+  .tav-msg:hover { transform: none; }
+}
