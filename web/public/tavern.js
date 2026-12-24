@@ -1636,5 +1636,7 @@ async function boot() {
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
   }
+  // yk-bridge 看门狗：酒馆页脚本启动完成（与 app.js 同一约定）
+  try { if (typeof window.__ykAppReady === 'function') window.__ykAppReady(); } catch (_) {}
 }
 boot();

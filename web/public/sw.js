@@ -1,12 +1,12 @@
 'use strict';
 // 修改前端资源后须同步更新 CACHE_NAME、index.html / tavern.html 的 ?v= 与下方 SHELL 列表。
+// v20：新增规范化桥接层 yk-bridge.js 预缓存；app.js/tavern.js 语法降级 ES2018（老 WebView 可解析）。
 // v19：内置酒馆聊天模块上线（tavern.html/tavern.js/tavern.css 预缓存）；修复 tavern.html 导航误写 index.html 缓存键。
-// v18：酒馆入场改 POST /api/tavern/enter 凭码种 cookie（线上网关剥 query）；/tavern/* 仍直接放行不缓存。
-const CACHE_NAME = 'yikatong-web-v19';
+const CACHE_NAME = 'yikatong-web-v20';
 const IMAGE_CACHE = 'yikatong-img-v18'; // 独立图像缓存，便于设置页单独清理
 const SHELL = [
-  '/', '/index.html', '/styles.css?v=19', '/app.js?v=19',
-  '/tavern.html', '/tavern.css?v=19', '/tavern.js?v=19',
+  '/', '/index.html', '/styles.css?v=19', '/yk-bridge.js?v=20', '/app.js?v=20',
+  '/tavern.html', '/tavern.css?v=19', '/tavern.js?v=20',
   '/manifest.webmanifest', '/icon-192.png', '/icon-512.png',
   '/offline.html',
 ];

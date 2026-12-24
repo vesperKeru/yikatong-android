@@ -6,6 +6,8 @@
   <meta name="theme-color" content="#F7F5FB">
   <meta name="description" content="亿卡通 · 酒馆角色卡中文站 · 搜索、翻译、收藏、导出">
   <title>亿卡通</title>
+  <!-- 规范化桥接/诊断层：所有脚本之前同步加载（错误捕获 + 6s 启动看门狗最先启动） -->
+  <script src="/yk-bridge.js?v=20"></script>
   <script>
     /* 防白闪：styles.css 之前同步读出主题，首帧即为目标主题 */
     (function () {
@@ -374,6 +376,6 @@
   </div>
 
   <div class="toast" id="toast" hidden></div>
-  <script src="/app.js?v=19"></script>
+  <script src="/app.js?v=20"></script>
 </body>
 </html>

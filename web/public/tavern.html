@@ -6,6 +6,8 @@
   <meta name="theme-color" content="#F7F5FB">
   <meta name="description" content="亿卡通 · 内置酒馆聊天 · 与角色卡对话">
   <title>酒馆聊天 · 亿卡通</title>
+  <!-- 规范化桥接/诊断层：所有脚本之前同步加载（错误捕获 + 6s 启动看门狗最先启动） -->
+  <script src="/yk-bridge.js?v=20"></script>
   <script>
     /* 防白闪：与 index.html 同模式，明亮为绝对默认（主题设置与主站共享 wyvern_zh_settings_v1） */
     (function () {
@@ -201,6 +203,6 @@
   <div class="toast" id="tavToast" hidden></div>
   <div class="tav-sr-live" id="tavSrLive" aria-live="polite" hidden></div>
 
-  <script src="/tavern.js?v=19"></script>
+  <script src="/tavern.js?v=20"></script>
 </body>
 </html>

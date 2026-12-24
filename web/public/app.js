@@ -1,11 +1,12 @@
 'use strict';
 
 const $ = (id) => document.getElementById(id);
-const APP_VER = '19'; // v19：内置酒馆聊天模块上线（/tavern.html 为主入口），外挂完整版保留为次级入口
+const APP_VER = '20'; // v20：语法降级 ES2018（老 WebView 内核 < Chrome 80 可解析）+ 接入 yk-bridge 桥接/诊断层
 // HTML/JS 版本错配自愈：script src 不含 ?v=APP_VER 时强制刷新一次（sessionStorage 防循环）
 function checkScriptVersion() {
   try {
-    const src = document.querySelector('script[src*="app.js"]')?.src || '';
+    const appScript = document.querySelector('script[src*="app.js"]');
+    const src = (appScript && appScript.src) || '';
     if (src.includes('v=' + APP_VER)) return false;
     if (sessionStorage.getItem('yk_ver_reload')) return false; // 已尝试过，不再循环刷新
     sessionStorage.setItem('yk_ver_reload', '1');
@@ -308,7 +309,8 @@ function setStatus(text, kind = '') {
 function setStatusStop(text, onStop) {
   const line = $('statusLine');
   line.innerHTML = `<span class="pulse"></span><span>${esc(text)}</span><button type="button" class="stop-btn">停止</button>`;
-  line.querySelector('.stop-btn')?.addEventListener('click', onStop);
+  const stopBtn = line.querySelector('.stop-btn');
+  if (stopBtn) stopBtn.addEventListener('click', onStop);
 }
 
 function showSkeleton() {
@@ -578,7 +580,8 @@ function revalidateSources() {
     cacheWrite(LS_CACHE_MISC, 'sources', { sources: sites });
     if (JSON.stringify(sites) !== JSON.stringify(state.sites)) {
       state.sites = sites;
-      if (state.activeSource === 'all' && !$('siteSections')?.hidden) renderSections();
+      const secBox = $('siteSections');
+      if (state.activeSource === 'all' && secBox && !secBox.hidden) renderSections();
     }
   }).catch(() => {});
 }
@@ -629,7 +632,7 @@ function applySectionsData(data) {
   if (state.settings.autoList) {
     for (const s of state.sites) {
       const sec = state.sections[s.id];
-      if (sec?.cards.length) translateListCards(sec.cards);
+      if (sec && sec.cards && sec.cards.length) translateListCards(sec.cards);
     }
   }
 }
@@ -704,7 +707,7 @@ async function loadMoreSection(siteId) {
     sec.cards = sec.cards.concat(d.results || []);
     sec.page++;
     sec.hasMore = !!d.hasMore;
-    if (state.settings.autoList && d.results?.length) translateListCards(d.results);
+    if (state.settings.autoList && d.results && d.results.length) translateListCards(d.results);
   } catch (err) { toast('加载更多失败：' + err.message); }
   finally { sec.loading = false; renderSections(); }
 }
@@ -790,7 +793,7 @@ function persistZhIntoStore() {
       }
     };
     state.cards.forEach(addToIndex);
-    for (const sec of Object.values(state.sections)) (sec?.cards || []).forEach(addToIndex);
+    for (const sec of Object.values(state.sections)) ((sec && sec.cards) || []).forEach(addToIndex);
     let dirty = false;
     for (const e of Object.values(store)) {
       if (!e || typeof e.data !== 'object' || !e.data) continue;
@@ -867,8 +870,8 @@ function renderDaily() {
   const row = $('dailyRow');
   const favs = topWeights(3).map(([t]) => tagZh(t));
   $('dailyReason').textContent = favs.length
-    ? `根据你的偏好：${favs.join(' / ')} · ${state.daily[0]?.date || ''}`
-    : `每日精选 · ${state.daily[0]?.date || ''}（浏览与收藏可训练偏好）`;
+    ? `根据你的偏好：${favs.join(' / ')} · ${(state.daily[0] && state.daily[0].date) || ''}`
+    : `每日精选 · ${(state.daily[0] && state.daily[0].date) || ''}（浏览与收藏可训练偏好）`;
   row.innerHTML = state.daily.map((c) => {
     const cover = c.backgroundURL || c.avatar;
     const reason = (c.reasons || []).map(tagZh).slice(0, 2).join(' · ');
@@ -1090,10 +1093,11 @@ function fieldValue(card, key) {
 function renderDetail() {
   const c = state.detail;
   if (!c) return;
-  const zhName = state.detailZh.name || state.cards.find((x) => x.id === c.id)?.zh_name || '';
+  const listHit = state.cards.find((x) => x.id === c.id);
+  const zhName = state.detailZh.name || (listHit && listHit.zh_name) || '';
   $('detailName').textContent = state.detailShowZh && zhName ? zhName : (c.name || '未命名角色');
   $('detailOrig').textContent = zhName && zhName !== c.name ? c.name : '';
-  $('detailCreator').textContent = c.creator?.displayName ? `创作者：${c.creator.displayName}${c.creator.verified_creator ? ' ✓' : ''}` : '';
+  $('detailCreator').textContent = (c.creator && c.creator.displayName) ? `创作者：${c.creator.displayName}${c.creator.verified_creator ? ' ✓' : ''}` : '';
   const coverUrl = c.backgroundURL || c.avatar;
   $('detailCover').src = imgUrl(coverUrl, 1000);
   $('detailCover').style.filter = c.backgroundURL ? '' : 'blur(16px) brightness(.78) saturate(1.1)';
@@ -1174,7 +1178,8 @@ async function translateDetail(force = false) {
   const progress = $('detailProgress');
   progress.hidden = false;
   progress.innerHTML = `<span class="pulse"></span><span>正在翻译 ${items.length} 个字段…</span><button type="button" class="stop-btn">停止</button>`;
-  progress.querySelector('.stop-btn')?.addEventListener('click', () => stopDetailTranslate());
+  const stopBtnDetail = progress.querySelector('.stop-btn');
+  if (stopBtnDetail) stopBtnDetail.addEventListener('click', () => stopDetailTranslate());
   try {
     const data = await translateTexts(items.map((x) => x[1]), abort.signal);
     if (seq !== state.detailTransSeq) return; // 已被停止/被新一轮覆盖
@@ -1212,7 +1217,7 @@ async function translateDetail(force = false) {
 // 停止详情翻译：abort + 递增 seq + 恢复原文界面（保留已完成部分，不回滚）
 function stopDetailTranslate() {
   state.detailTransSeq++;
-  try { state.detailAbort?.abort(); } catch (_) {}
+  try { if (state.detailAbort) state.detailAbort.abort(); } catch (_) {}
   state.detailAbort = null;
   state.detailTranslating = false;
   $('detailProgress').hidden = true;
@@ -1266,7 +1271,7 @@ function buildV2Card() {
       post_history_instructions: '',
       alternate_greetings: greetings.map((g, i) => altZh[i] || g),
       tags: allCardTags(c).map(tagZh),
-      creator: c.creator?.displayName || '',
+      creator: (c.creator && c.creator.displayName) || '',
       character_version: '',
       extensions: {
         wyvern_zh: {
@@ -1448,7 +1453,7 @@ async function exportRawJson() {
       extensions: {
         ...(v2.data.extensions || {}),
         wyvern_zh: {
-          ...(v2.data.extensions?.wyvern_zh || {}),
+          ...((v2.data.extensions && v2.data.extensions.wyvern_zh) || {}),
           exported_at: new Date().toISOString(),
           raw: c,
           zh: state.detailZh,
@@ -1694,7 +1699,8 @@ function notifyDownloadDone(okCount, failCount) {
 }
 
 async function runAutoDownload() {
-  let count = Math.min(100, Math.max(1, Number($('downloadCountInput')?.value) || state.downloadConfig.count));
+  const countInput = $('downloadCountInput');
+  let count = Math.min(100, Math.max(1, Number(countInput ? countInput.value : undefined) || state.downloadConfig.count));
   const weak = connWeak();
   if (weak && count > 20) {
     // 弱网确认条：仍要下载 / 改为 20 张
@@ -1705,7 +1711,7 @@ async function runAutoDownload() {
   try {
     const res = await postJson('/api/downloads/run', {
       count,
-      source: $('downloadSourceSelect')?.value || 'wyvern',
+      source: (($('downloadSourceSelect') || {}).value) || 'wyvern',
       serial: weak, // 弱网降并发（服务端串行模式）
     });
     if (!res.started) {
@@ -1738,8 +1744,8 @@ function syncSettingsUI() {
   const s = state.settings || { ...DEFAULT_SETTINGS };
   const llm = s.llm || { ...DEFAULT_SETTINGS.llm };
   // 每个区块独立 try/catch：局部 DOM/数据异常不影响其余设置项与其他弹窗
-  safeRun('settings.engine', () => $('engineGroup')?.querySelectorAll('.seg').forEach((b) => b.classList.toggle('active', b.dataset.engine === s.engine)));
-  safeRun('settings.theme', () => $('themeGroup')?.querySelectorAll('.seg').forEach((b) => b.classList.toggle('active', b.dataset.themeOpt === (s.theme || 'light'))));
+  safeRun('settings.engine', () => { const engineGroup = $('engineGroup'); if (engineGroup) engineGroup.querySelectorAll('.seg').forEach((b) => b.classList.toggle('active', b.dataset.engine === s.engine)); });
+  safeRun('settings.theme', () => { const themeGroup = $('themeGroup'); if (themeGroup) themeGroup.querySelectorAll('.seg').forEach((b) => b.classList.toggle('active', b.dataset.themeOpt === (s.theme || 'light'))); });
   safeRun('settings.llm', () => {
     if ($('llmFields')) $('llmFields').hidden = s.engine !== 'llm';
     if ($('llmBaseUrl')) $('llmBaseUrl').value = llm.baseUrl || '';
@@ -1893,7 +1899,7 @@ async function refreshOfflineStats() {
     state.offlineCount = st.count;
     $('settingOfflineCount').textContent = st.count;
     $('offlineNum').textContent = st.count;
-    $('offlineFiles').textContent = st.files?.length ? st.files.join('、') : 'data/ 目录暂无 .jsonl 文件';
+    $('offlineFiles').textContent = (st.files && st.files.length) ? st.files.join('、') : 'data/ 目录暂无 .jsonl 文件';
     return st;
   } catch (_) { return { count: 0, files: [] }; }
 }
@@ -2012,7 +2018,8 @@ async function authAction(action, siteId, btn) {
 function bindAuthEvents() {
   $('authBtn').addEventListener('click', () => openModal('auth'));
   $('settingsAuthBtn').addEventListener('click', () => { closeModal('settings'); openModal('auth'); });
-  $('cacheResetBtn')?.addEventListener('click', () => { if (confirm('清理缓存并刷新？将注销 Service Worker、清空全部浏览器缓存（收藏与设置保留）。')) hardResetCaches(); });
+  const cacheResetBtn = $('cacheResetBtn');
+  if (cacheResetBtn) cacheResetBtn.addEventListener('click', () => { if (confirm('清理缓存并刷新？将注销 Service Worker、清空全部浏览器缓存（收藏与设置保留）。')) hardResetCaches(); });
   $('authRefreshBtn').addEventListener('click', () => loadAuthSites());
   $('authSiteList').addEventListener('click', (e) => {
     const m = e.target.closest('[data-auth-method]');
@@ -2051,7 +2058,8 @@ function openModal(name) {
     if (name === 'settings') safeRun('refreshCacheStats', () => { refreshCacheStats(); });
     // initial focus：焦点落到弹窗标题（读屏与键盘可达）
     setTimeout(() => {
-      const h = $(name + 'Overlay')?.querySelector('.modal-head h2');
+      const overlayForFocus = $(name + 'Overlay');
+      const h = overlayForFocus ? overlayForFocus.querySelector('.modal-head h2') : null;
       if (h) { try { h.setAttribute('tabindex', '-1'); h.focus(); } catch (_) {} }
     }, 60);
   } catch (err) {
@@ -2082,7 +2090,8 @@ function offerCacheReset() {
   if ($('toast').dataset.resetOffered === '1') return; // 只提示一次
   $('toast').dataset.resetOffered = '1';
   toastAction('页面多次异常，可能是旧缓存导致：', '<button type="button" id="toastResetBtn">清理缓存并刷新</button>', 15000);
-  $('toastResetBtn')?.addEventListener('click', () => hardResetCaches());
+  const toastResetBtn = $('toastResetBtn');
+  if (toastResetBtn) toastResetBtn.addEventListener('click', () => hardResetCaches());
 }
 function closeModal(name) {
   const ov = $(name + 'Overlay');
@@ -2252,7 +2261,7 @@ function bindEvents() {
     if (e.target.closest('[data-xs-login]')) { closeDetail(); openModal('auth'); }
     if (e.target.closest('[data-xs-retry]')) {
       e.target.closest('[data-xs-retry]').disabled = true;
-      tryLoadXsFull(state.detail?.id).then((ok) => toast(ok ? '已获取完整角色卡' : '未获取到完整卡，请先在「站点登录」登录像素酒馆'));
+      tryLoadXsFull(state.detail && state.detail.id).then((ok) => toast(ok ? '已获取完整角色卡' : '未获取到完整卡，请先在「站点登录」登录像素酒馆'));
     }
   });
   $('exportPngBtn').addEventListener('click', exportPngCard);
@@ -2375,7 +2384,8 @@ function bindEvents() {
   /* ---------- 酒馆入口：v19 内置酒馆为主入口（整页跳转 /tavern.html），完整版走 enterFullTavern ---------- */
   $('tavernTeaser').addEventListener('click', () => enterTavern(false));
   $('detailChatBtn').addEventListener('click', () => enterTavern(true));
-  $('fullTavernBtn')?.addEventListener('click', enterFullTavern);
+  const fullTavernBtn = $('fullTavernBtn');
+  if (fullTavernBtn) fullTavernBtn.addEventListener('click', enterFullTavern);
   $('downloadFileList').addEventListener('click', async (e) => {
     const btn = e.target.closest('[data-delfile]');
     if (!btn) return;
@@ -2417,14 +2427,16 @@ async function init() {
   loadUsage();
   await refreshOfflineStats();
   const dl = await loadDownloads();
-  if (dl?.config.auto) {
-    const last = dl.state?.lastRun ? dl.state.lastRun.slice(0, 10) : '';
-    if (last !== todayStr() && !dl.state?.running) {
+  if (dl && dl.config && dl.config.auto) {
+    const last = (dl.state && dl.state.lastRun) ? dl.state.lastRun.slice(0, 10) : '';
+    if (last !== todayStr() && !(dl.state && dl.state.running)) {
       postJson('/api/downloads/run', { count: dl.config.count })
         .then(() => { const p = $('downloadProgress'); if (p) p.textContent = '已启动每日推荐榜自动下载'; loadDownloads(); })
         .catch(() => {});
     }
   }
+  // yk-bridge 看门狗：主初始化全部完成，通知插件脚本已成功启动（app.js 侧唯一新增的桥接约定）
+  try { if (typeof window.__ykAppReady === 'function') window.__ykAppReady(); } catch (_) {}
 }
 
 init();
