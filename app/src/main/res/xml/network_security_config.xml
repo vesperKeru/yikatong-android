@@ -1,6 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <network-security-config>
-    <!-- 全站 HTTPS；仅允许访问下述域名及其子域，防止壳被引导加载任意站点 -->
+    <!-- 默认只允许 HTTPS；仅本机 Node 服务（亿卡通网页版）允许明文 HTTP -->
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">localhost</domain>
+        <domain includeSubdomains="false">127.0.0.1</domain>
+    </domain-config>
+
+    <!-- 亿卡通默认站点与内容源；均只走 HTTPS -->
     <domain-config cleartextTrafficPermitted="false">
         <domain includeSubdomains="true">workbuddy.host</domain>
         <domain includeSubdomains="true">wyvern.chat</domain>
@@ -8,6 +20,5 @@
         <domain includeSubdomains="true">risuai.net</domain>
         <domain includeSubdomains="true">risuai.xyz</domain>
         <domain includeSubdomains="true">xstavern.com</domain>
-        <domain includeSubdomains="true">images.xstavern.com</domain>
     </domain-config>
 </network-security-config>

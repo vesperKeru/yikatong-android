@@ -1,9 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <style name="Theme.Yikatong" parent="Theme.Material3.DayNight.NoActionBar">
-        <item name="android:statusBarColor">#0d0b16</item>
-        <item name="android:navigationBarColor">#0d0b16</item>
-        <item name="android:windowLightStatusBar">false</item>
-        <item name="android:windowBackground">#0b0a12</item>
+        <item name="colorPrimary">@color/yk_accent</item>
+        <item name="android:windowBackground">@color/yk_background</item>
+        <item name="android:statusBarColor">@color/yk_background</item>
+        <item name="android:navigationBarColor">@color/yk_background</item>
+        <item name="android:windowLightStatusBar">@bool/yk_light_system_bars</item>
     </style>
 </resources>

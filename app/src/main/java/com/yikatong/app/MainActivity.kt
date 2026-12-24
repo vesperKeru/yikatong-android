@@ -1,219 +1,737 @@
 package com.yikatong.app
 
-import org.json.JSONArray
+import android.Manifest
 import android.annotation.SuppressLint
-import android.app.DownloadManager
 import android.content.ActivityNotFoundException
-import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.res.Configuration
+import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.os.Environment
-import android.webkit.CookieManager
-import android.webkit.DownloadListener
-import android.webkit.JavascriptInterface
-import android.webkit.URLUtil
+import android.util.Log
+import android.webkit.ConsoleMessage
+import android.webkit.JsPromptResult
+import android.webkit.JsResult
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.Toast
+import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
-import androidx.appcompat.app.AppCompatActivity
-import java.io.File
-import java.io.FileOutputStream
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
+import androidx.core.graphics.ColorUtils
+import androidx.core.view.WindowCompat
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import org.json.JSONObject
+import org.json.JSONTokener
+import java.io.IOException
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 /**
- * 亿卡通 Android 版：WebView 壳 + 原生能力桥。
+ * 亿卡通 Android v1.1：网页版 v1.3 的 WebView 外壳 + 原生系统集成。
  *
- * 架构说明：
- * - 前端复用网页版全部功能（四站点浏览、翻译、收藏、导出标准 V2 卡）。
- * - 导出角色卡时前端生成真实 HTTP 下载链接，由 DownloadListener 接管，
- *   直接落到系统 Download 目录；无法直连时回退到 Bridge.saveBase64()。
- * - Bridge 预留端侧离线翻译接口（translate()），后续接 ML Kit 或 llama.cpp
- *   时无需改动前端调用方式。
+ * 网页端保持原样，原生层补齐：
+ *  - JS alert/confirm/prompt 对话框（网页清缓存、退出登录、批量下载确认都依赖 confirm）
+ *  - 批量下载完成通知（网页 Notification -> 原生通知，背景可见性同步）
+ *  - 返回键先关详情/弹窗；剪贴板、blob 导出、下载、外链分流
+ *  - 离线兜底页（assets/offline.html）
+ *  - 主题色同步系统栏；站点地址/sharecode/端侧翻译设置；收藏/API Key 备份恢复
  */
-class MainActivity : AppCompatActivity() {
+class MainActivity : ComponentActivity() {
 
-    private lateinit var web: WebView
-    private var homeUrl: String = BuildConfig.DEFAULT_URL
+    lateinit var prefs: AppPrefs
 
-    @SuppressLint("SetJavaScriptEnabled")
+    private var webView: WebView? = null
+    private var documentStartSupported = false
+    private var pendingNotificationCallback: String? = null
+    private var pendingRestoreData: String? = null
+    private var lastMainFrameFailed = false
+
+    private var webDark by mutableStateOf(false)
+    private var showSettings by mutableStateOf(false)
+
+    private val notificationPermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            prefs.notificationAsked = true
+            val callback = pendingNotificationCallback
+            pendingNotificationCallback = null
+            if (callback != null) {
+                sendNotificationPermission(callback, if (granted) "granted" else "denied")
+            }
+        }
+
+    private val legacyStorageLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { /* 失败时回退应用专属目录 */ }
+
+    private val createBackupLauncher =
+        registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+            if (uri != null) writeBackup(uri)
+        }
+
+    private val openBackupLauncher =
+        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri != null) readBackup(uri)
+        }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        prefs = AppPrefs(this)
+        NotificationHelper.ensureChannel(this)
+        WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
+        webDark = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+            Configuration.UI_MODE_NIGHT_YES
 
-        web = WebView(this)
-        setContentView(web)
+        requestLegacyStorageIfNeeded()
 
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                handleBack()
+            }
+        })
+
+        setContent {
+            YkTheme(dark = webDark) {
+                Box(Modifier.fillMaxSize()) {
+                    AndroidView(
+                        modifier = Modifier.fillMaxSize(),
+                        factory = { createWebView() }
+                    )
+                    if (showSettings) {
+                        NativeSettingsSheet(
+                            prefs = prefs,
+                            onDismiss = { showSettings = false },
+                            onSaved = {
+                                showSettings = false
+                                reloadHome()
+                            },
+                            onBackup = { startBackup() },
+                            onRestore = { startRestore() }
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    // --------------------------------------------------------------------- WebView
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun createWebView(): WebView {
+        val web = WebView(this)
+        webView = web
         web.settings.apply {
             javaScriptEnabled = true
-            domStorageEnabled = true            // localStorage：收藏、标签权重、设置
+            domStorageEnabled = true
             databaseEnabled = true
             useWideViewPort = true
             loadWithOverviewMode = true
             cacheMode = WebSettings.LOAD_DEFAULT
             mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
-            javaScriptCanOpenWindowsAutomatically = true
+            javaScriptCanOpenWindowsAutomatically = false
             mediaPlaybackRequiresUserGesture = false
-            userAgentString = "$userAgentString YikatongAndroid/1.0"   // 前端可据此识别原生壳
+            setSupportMultipleWindows(false)
+            allowContentAccess = false
+            allowFileAccess = true
+            @Suppress("DEPRECATION")
+            allowFileAccessFromFileURLs = false
+            @Suppress("DEPRECATION")
+            allowUniversalAccessFromFileURLs = false
+            userAgentString = userAgentString + " YikatongAndroid/" + BuildConfig.VERSION_NAME
         }
-        CookieManager.getInstance().setAcceptCookie(true)
-        CookieManager.getInstance().setAcceptThirdPartyCookies(web, true)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            web.settings.safeBrowsingEnabled = true
+        }
 
-        // JS 桥：网页端通过 window.AndroidBridge 调用原生能力
-        web.addJavascriptInterface(Bridge(this), "AndroidBridge")
+        android.webkit.CookieManager.getInstance().apply {
+            setAcceptCookie(true)
+            setAcceptThirdPartyCookies(web, true)
+        }
+
+        web.addJavascriptInterface(NativeBridge(this), "AndroidBridge")
 
         web.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val url = request.url.toString()
-                // 站内链接留在壳内；外部站点（详情页"去原站"等）交给系统浏览器
-                val host = Uri.parse(url).host ?: return false
-                val inside = host.endsWith("workbuddy.host") ||
-                        host.endsWith("wyvern.chat") ||
-                        host.endsWith("taverncard.com") ||
-                        host.endsWith("risuai.net") || host.endsWith("risuai.xyz") ||
-                        host.endsWith("xstavern.com")
-                return if (inside) false else tryOpenExternal(url)
-            }
-        }
-
-        web.webChromeClient = WebChromeClient()
-
-        // 角色卡下载：交给系统 DownloadManager 落到公共 Download/亿卡通/
-        web.setDownloadListener(downloadListener())
-
-        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
-            override fun handleOnBackPressed() {
-                if (web.canGoBack()) web.goBack() else finish()
-            }
-        })
-
-        if (savedInstanceState == null) {
-            web.loadUrl(homeUrl)
-        } else {
-            web.restoreState(savedInstanceState)
-        }
-    }
-
-    override fun onDestroy() {
-        LocalTranslator.closeAll()
-        super.onDestroy()
-    }
-
-    override fun onSaveInstanceState(outState: Bundle) {
-        super.onSaveInstanceState(outState)
-        web.saveState(outState)
-    }
-
-    /** 释放资源。 */
-    fun destroy() {
-        LocalTranslator.closeAll()
-    }
-
-    /** 在 WebView 主线程执行一段 JS（供桥回调使用）。 */
-    fun evaluateJs(js: String) {
-        runOnUiThread { web.evaluateJavascript(js, null) }
-    }
-
-    private fun tryOpenExternal(url: String): Boolean {
-        return try {
-            startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse(url)))
-            true
-        } catch (e: ActivityNotFoundException) {
-            Toast.makeText(this, "未找到可打开该链接的应用", Toast.LENGTH_SHORT).show()
-            true // 已在壳外处理，不再让 WebView 加载
-        }
-    }
-
-    private fun downloadListener() = DownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
-        val name = URLUtil.guessFileName(url, contentDisposition, mimeType)
-        try {
-            val req = DownloadManager.Request(Uri.parse(url)).apply {
-                setTitle(name)
-                setDescription("亿卡通角色卡下载")
-                setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-                setDestinationInExternalPublicDir(
-                    Environment.DIRECTORY_DOWNLOADS,
-                    "亿卡通/$name"
-                )
-                setMimeType(mimeType ?: "application/octet-stream")
-                CookieManager.getInstance().apply {
-                    setAcceptCookie(true)
-                    val cookie = getCookie(url)
-                    if (!cookie.isNullOrBlank()) addRequestHeader("Cookie", cookie)
+                if (!request.isForMainFrame) return false
+                if (!UrlPolicy.isHttp(url)) {
+                    openExternalOnUi(url)
+                    return true
                 }
-                addRequestHeader("User-Agent", userAgent ?: web.settings.userAgentString)
+                val baseHost = Uri.parse(prefs.homeUrl()).host
+                if (UrlPolicy.isInside(url, baseHost)) return false
+                openExternalOnUi(url)
+                return true
             }
-            val dm = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
-            dm.enqueue(req)
-            Toast.makeText(this, "已开始下载：$name（Download/亿卡通/）", Toast.LENGTH_LONG).show()
-        } catch (e: Exception) {
-            // 回退：让前端经 Bridge.saveBase64() 走 JS 桥写入
-            web.evaluateJavascript(
-                "window.__ykDownloadFallback && window.__ykDownloadFallback(${JsSan.quote(url)})",
-                null
+
+            override fun onPageFinished(view: WebView, url: String) {
+                try {
+                    if (!documentStartSupported) {
+                        view.evaluateJavascript(JsBootstrap.SCRIPT, null)
+                    }
+                    if (url.startsWith("file:///android_asset/")) {
+                        view.clearHistory()
+                        return
+                    }
+                    if (url.startsWith("http://") || url.startsWith("https://")) {
+                        if (lastMainFrameFailed) {
+                            lastMainFrameFailed = false
+                            return
+                        }
+                        pendingRestoreData?.let { data ->
+                            pendingRestoreData = null
+                            applyWebBackupData(data)
+                        }
+                    }
+                } catch (_: Exception) {
+                }
+            }
+
+            override fun onReceivedError(
+                view: WebView,
+                request: WebResourceRequest,
+                error: WebResourceError
+            ) {
+                if (!request.isForMainFrame) return
+                if (request.url.toString().startsWith("file:///android_asset/")) return
+                lastMainFrameFailed = true
+                showOfflinePage()
+            }
+
+            override fun onRenderProcessGone(
+                view: WebView,
+                detail: RenderProcessGoneDetail
+            ): Boolean {
+                if (webView === view) {
+                    webView = null
+                    view.destroy()
+                }
+                Toast.makeText(
+                    applicationContext,
+                    "页面渲染进程已退出，正在重新加载",
+                    Toast.LENGTH_SHORT
+                ).show()
+                if (!isFinishing && !isDestroyed) recreate()
+                return true
+            }
+        }
+
+        web.webChromeClient = object : WebChromeClient() {
+            override fun onJsAlert(
+                view: WebView,
+                url: String,
+                message: String,
+                result: JsResult
+            ): Boolean {
+                showJsDialog(message, result, isConfirm = false)
+                return true
+            }
+
+            override fun onJsConfirm(
+                view: WebView,
+                url: String,
+                message: String,
+                result: JsResult
+            ): Boolean {
+                showJsDialog(message, result, isConfirm = true)
+                return true
+            }
+
+            override fun onJsPrompt(
+                view: WebView,
+                url: String,
+                message: String,
+                defaultValue: String?,
+                result: JsPromptResult
+            ): Boolean {
+                showJsPrompt(message, defaultValue, result)
+                return true
+            }
+
+            override fun onConsoleMessage(message: ConsoleMessage): Boolean {
+                if (BuildConfig.DEBUG) {
+                    Log.d(
+                        "YkWeb",
+                        "${message.message()} @${message.lineNumber()} ${message.sourceId()}"
+                    )
+                }
+                return true
+            }
+        }
+
+        web.setDownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
+            handleDownload(url, userAgent, contentDisposition, mimeType)
+        }
+
+        installBootstrap(web)
+        web.setBackgroundColor(
+            if (webDark) Color.parseColor("#0E0C17") else Color.parseColor("#F7F5FB")
+        )
+        web.loadUrl(prefs.homeUrl())
+        return web
+    }
+
+    private fun installBootstrap(web: WebView) {
+        documentStartSupported = try {
+            if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+                WebViewCompat.addDocumentStartJavaScript(web, JsBootstrap.SCRIPT, setOf("*"))
+                true
+            } else {
+                false
+            }
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    // --------------------------------------------------------------------- 对话框 / 返回 / 剪贴板
+
+    private fun showJsDialog(message: String, result: JsResult, isConfirm: Boolean) {
+        if (isFinishing || isDestroyed) {
+            result.cancel()
+            return
+        }
+        val builder = MaterialAlertDialogBuilder(this)
+            .setTitle("亿卡通")
+            .setMessage(message)
+            .setOnCancelListener { result.cancel() }
+        if (isConfirm) {
+            builder.setPositiveButton("确定") { _, _ -> result.confirm() }
+                .setNegativeButton("取消") { _, _ -> result.cancel() }
+        } else {
+            builder.setPositiveButton("知道了") { _, _ -> result.confirm() }
+        }
+        builder.show()
+    }
+
+    private fun showJsPrompt(message: String, defaultValue: String?, result: JsPromptResult) {
+        if (isFinishing || isDestroyed) {
+            result.cancel()
+            return
+        }
+        val input = EditText(this).apply {
+            setText(defaultValue ?: "")
+            setSelection(text.length)
+        }
+        val density = resources.displayMetrics.density
+        val container = FrameLayout(this).apply {
+            val pad = (20 * density).toInt()
+            setPadding(pad, pad / 2, pad, 0)
+            addView(input)
+        }
+        MaterialAlertDialogBuilder(this)
+            .setTitle("亿卡通")
+            .setMessage(message)
+            .setView(container)
+            .setPositiveButton("确定") { _, _ -> result.confirm(input.text.toString()) }
+            .setNegativeButton("取消") { _, _ -> result.cancel() }
+            .setOnCancelListener { result.cancel() }
+            .show()
+    }
+
+    private fun handleBack() {
+        if (showSettings) {
+            showSettings = false
+            return
+        }
+        val view = webView
+        if (view == null) {
+            finish()
+            return
+        }
+        if (view.url?.startsWith("file:///android_asset/offline.html") == true) {
+            finish()
+            return
+        }
+        try {
+            view.evaluateJavascript(
+                "(function(){try{return window.__ykHandleBack ? window.__ykHandleBack() : false;}catch(e){return false;}})()"
+            ) { result ->
+                if (result == "true") return@evaluateJavascript
+                if (view.canGoBack()) view.goBack() else finish()
+            }
+        } catch (_: Exception) {
+            finish()
+        }
+    }
+
+    // --------------------------------------------------------------------- 下载 / 外链
+
+    private fun handleDownload(
+        url: String,
+        userAgent: String?,
+        contentDisposition: String?,
+        mimeType: String?
+    ) {
+        if (url.startsWith("blob:", ignoreCase = true) || url.startsWith("data:", ignoreCase = true)) {
+            val name = DownloadHelper.resolveFileName(
+                if (url.startsWith("blob:", ignoreCase = true)) "yikatong-card" else url,
+                contentDisposition,
+                mimeType
             )
-            Toast.makeText(this, "下载失败：${e.message}", Toast.LENGTH_SHORT).show()
+            evaluateJs(
+                "window.__ykSaveAnchor && window.__ykSaveAnchor(" +
+                    JSONObject.quote(url) + "," + JSONObject.quote(name) + ")"
+            )
+            return
         }
-    }
-}
-
-/** JS 桥：网页端可调用的原生能力，全部方法在 JS 线程回调。 */
-class Bridge(private val activity: MainActivity) {
-
-    /** 保存 base64 内容到公共 Download/亿卡通/ 目录（导出兜底通道）。 */
-    @JavascriptInterface
-    fun saveBase64(name: String, base64: String, mime: String): String {
-        return try {
-            val clean = name.replace(Regex("[\\\\/:*?\"<>|]"), "_")
-            val dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
-            val sub = File(dir, "亿卡通").apply { mkdirs() }
-            val f = File(sub, clean)
-            FileOutputStream(f).use { it.write(android.util.Base64.decode(base64, android.util.Base64.DEFAULT)) }
-            "OK:${f.absolutePath}"
-        } catch (e: Exception) {
-            "ERR:${e.message}"
+        if (!UrlPolicy.isHttp(url)) {
+            toast("不支持下载该链接")
+            return
+        }
+        val result = DownloadHelper.enqueue(this, url, userAgent, contentDisposition, mimeType)
+        if (result.ok) {
+            toast("已开始下载：${result.fileName} → ${result.location}")
+        } else {
+            toast("下载失败：${result.message}")
         }
     }
 
-    /** 读取纯文本剪贴板。 */
-    @JavascriptInterface
-    fun getClipboard(): String? = try {
-        val cm = activity.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-        cm.primaryClip?.getItemAt(0)?.text?.toString()
-    } catch (e: Exception) { null }
-
-    /** 弹原生 toast。 */
-    @JavascriptInterface
-    fun toast(msg: String) {
-        activity.runOnUiThread { Toast.makeText(activity, msg, Toast.LENGTH_SHORT).show() }
+    fun openExternalLink(url: String) {
+        runOnUiThread { openExternalOnUi(url) }
     }
 
-    /**
-     * 端侧离线翻译（ML Kit 本地模型，TFLite/GPU-NPU 加速）。
-     * 异步回调：翻译完成后调用 window.<callbackName>(jsonArrayOrNull)。
-     * 返回 null 时前端自动回退服务端翻译通道。
-     */
-    @JavascriptInterface
-    fun translateAsync(json: String, callbackName: String) {
+    private fun openExternalOnUi(url: String) {
+        if (isFinishing || isDestroyed) return
+        if (!UrlPolicy.isSafeExternal(url)) {
+            Toast.makeText(this, "已拦截不安全的链接", Toast.LENGTH_SHORT).show()
+            return
+        }
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        } catch (_: ActivityNotFoundException) {
+            Toast.makeText(this, "未找到可打开该链接的应用", Toast.LENGTH_SHORT).show()
+        } catch (_: Exception) {
+            Toast.makeText(this, "无法打开该链接", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    // --------------------------------------------------------------------- 设置 / 主题 / 通知
+
+    fun openNativeSettings() {
+        runOnUiThread {
+            if (isFinishing || isDestroyed) return@runOnUiThread
+            showSettings = true
+        }
+    }
+
+    fun reloadHome() {
+        runOnUiThread {
+            if (isFinishing || isDestroyed) return@runOnUiThread
+            val view = webView
+            if (view == null) {
+                Toast.makeText(this, "页面尚未就绪", Toast.LENGTH_SHORT).show()
+            } else {
+                lastMainFrameFailed = false
+                view.loadUrl(prefs.homeUrl())
+            }
+        }
+    }
+
+    fun applyWebThemeColor(colorString: String) {
+        val parsed = try {
+            Color.parseColor(colorString)
+        } catch (_: Exception) {
+            return
+        }
+        runOnUiThread {
+            if (isDestroyed) return@runOnUiThread
+            val dark = ColorUtils.calculateLuminance(parsed) < 0.5
+            webDark = dark
+            @Suppress("DEPRECATION")
+            window.statusBarColor = parsed
+            @Suppress("DEPRECATION")
+            window.navigationBarColor = parsed
+            val controller = WindowCompat.getInsetsController(window, window.decorView)
+            controller.isAppearanceLightStatusBars = !dark
+            controller.isAppearanceLightNavigationBars = !dark
+            webView?.setBackgroundColor(parsed)
+        }
+    }
+
+    fun requestWebNotificationPermission(callbackName: String) {
+        if (!isValidCallback(callbackName)) return
+        runOnUiThread {
+            if (isFinishing || isDestroyed) return@runOnUiThread
+            if (NotificationHelper.isEnabled(this)) {
+                sendNotificationPermission(callbackName, "granted")
+                return@runOnUiThread
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                ContextCompat.checkSelfPermission(
+                    this,
+                    Manifest.permission.POST_NOTIFICATIONS
+                ) != PackageManager.PERMISSION_GRANTED
+            ) {
+                pendingNotificationCallback = callbackName
+                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            } else {
+                prefs.notificationAsked = true
+                NotificationHelper.openSystemNotificationSettings(this)
+                sendNotificationPermission(callbackName, "denied")
+            }
+        }
+    }
+
+    private fun sendNotificationPermission(callbackName: String, state: String) {
+        evaluateJs(
+            "window." + callbackName + " && window." + callbackName + "(" +
+                JSONObject.quote(state) + ")"
+        )
+    }
+
+    // --------------------------------------------------------------------- 备份 / 恢复
+
+    fun startBackup() {
+        runOnUiThread {
+            if (isFinishing || isDestroyed) return@runOnUiThread
+            val stamp = SimpleDateFormat("yyyyMMdd-HHmm", Locale.getDefault()).format(Date())
+            createBackupLauncher.launch("yikatong-backup-$stamp.json")
+        }
+    }
+
+    fun startRestore() {
+        runOnUiThread {
+            if (isFinishing || isDestroyed) return@runOnUiThread
+            openBackupLauncher.launch(arrayOf("*/*"))
+        }
+    }
+
+    private fun writeBackup(uri: Uri) {
+        val view = webView
+        if (view == null || view.url?.startsWith("http") != true) {
+            toast("页面尚未就绪，无法备份")
+            return
+        }
+        view.evaluateJavascript(COLLECT_BACKUP_JS) { raw ->
+            val data = decodeJsString(raw)
+            if (data == null) {
+                toast("备份失败：无法读取网页数据")
+                return@evaluateJavascript
+            }
+            val backup = try {
+                JSONObject(data)
+            } catch (_: Exception) {
+                toast("备份失败：数据格式异常")
+                return@evaluateJavascript
+            }
+            try {
+                backup.put(
+                    "prefs",
+                    JSONObject().apply {
+                        put("baseUrl", prefs.baseUrl)
+                        put("shareCode", prefs.shareCode)
+                        put("nativeTranslate", prefs.nativeTranslate)
+                    }
+                )
+                backup.put("androidVersion", BuildConfig.VERSION_NAME)
+            } catch (_: Exception) {
+            }
+            Thread {
+                val ok = try {
+                    val bytes = backup.toString(2).toByteArray(Charsets.UTF_8)
+                    contentResolver.openOutputStream(uri, "wt")?.use { it.write(bytes) } != null
+                } catch (_: Exception) {
+                    false
+                }
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed) {
+                        toast(if (ok) "备份已保存" else "备份写入失败")
+                    }
+                }
+            }.start()
+        }
+    }
+
+    private fun readBackup(uri: Uri) {
         Thread {
-            val texts = try { LocalTranslator.parseJsonArray(json) } catch (e: Exception) { emptyList() }
-            val result = if (texts.isEmpty()) null else LocalTranslator.translateBatch(texts)
-            val payload = result?.let { JSONArray(it).toString() } ?: "null"
-            activity.evaluateJs(
-                "window.$callbackName && window.$callbackName($payload); delete window.$callbackName;"
-            )
+            val text = try {
+                contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { reader ->
+                    val sb = StringBuilder()
+                    var line = reader.readLine()
+                    while (line != null) {
+                        sb.append(line).append('\n')
+                        if (sb.length > 8_000_000) throw IOException("备份文件过大")
+                        line = reader.readLine()
+                    }
+                    sb.toString()
+                }
+            } catch (_: Exception) {
+                null
+            }
+            if (text.isNullOrBlank()) {
+                runOnUiThread { if (!isDestroyed) toast("读取备份失败") }
+                return@Thread
+            }
+            val backup = try {
+                JSONObject(text)
+            } catch (_: Exception) {
+                runOnUiThread { if (!isDestroyed) toast("不是有效的备份 JSON") }
+                return@Thread
+            }
+            if (backup.optString("app") != BACKUP_APP) {
+                runOnUiThread { if (!isDestroyed) toast("不是亿卡通安卓版的备份文件") }
+                return@Thread
+            }
+            val localStorage = backup.optJSONObject("localStorage")
+            if (localStorage == null) {
+                runOnUiThread { if (!isDestroyed) toast("备份中没有网页数据") }
+                return@Thread
+            }
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                MaterialAlertDialogBuilder(this)
+                    .setTitle("恢复备份")
+                    .setMessage("将用备份覆盖当前收藏、网页设置、偏好与 API Key，并恢复站点地址。是否继续？")
+                    .setNegativeButton("取消", null)
+                    .setPositiveButton("恢复") { _, _ ->
+                        applyBackupPrefs(backup)
+                        pendingRestoreData = localStorage.toString()
+                        reloadHome()
+                    }
+                    .show()
+            }
         }.start()
     }
 
-    /** 是否为原生壳（前端用 window.AndroidBridge && AndroidBridge.isNative() 判断）。 */
-    @JavascriptInterface
-    fun isNative(): Boolean = true
-}
+    private fun applyBackupPrefs(backup: JSONObject) {
+        val nativePrefs = backup.optJSONObject("prefs") ?: return
+        val url = nativePrefs.optString("baseUrl")
+        if (url.isNotBlank() && UrlPolicy.isValidBase(url)) prefs.baseUrl = url
+        if (nativePrefs.has("shareCode")) prefs.shareCode = nativePrefs.optString("shareCode")
+        if (nativePrefs.has("nativeTranslate")) {
+            prefs.nativeTranslate = nativePrefs.optBoolean("nativeTranslate", true)
+        }
+    }
 
-/** JS 字符串安全转义小工具。 */
-object JsSan {
-    fun quote(s: String): String = "\"" + s
-        .replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n") + "\""
+    private fun applyWebBackupData(data: String) {
+        val view = webView ?: return
+        val script = "(function(d){try{var n=0;for(var k in d){if(Object.prototype.hasOwnProperty.call(d,k)&&typeof d[k]==='string'){localStorage.setItem(k,d[k]);n++;}}return 'OK:'+n;}catch(e){return 'ERR:'+(e&&e.message);}})(" +
+            data + ")"
+        try {
+            view.evaluateJavascript(script) { raw ->
+                val result = decodeJsString(raw)
+                if (result != null && result.startsWith("OK:")) {
+                    toast("已恢复备份，正在重新加载")
+                    view.reload()
+                } else {
+                    toast("恢复失败：备份数据无法写入当前站点")
+                }
+            }
+        } catch (_: Exception) {
+            toast("恢复失败")
+        }
+    }
+
+    // --------------------------------------------------------------------- 工具
+
+    fun evaluateJs(js: String) {
+        runOnUiThread {
+            if (isFinishing || isDestroyed) return@runOnUiThread
+            try {
+                webView?.evaluateJavascript(js, null)
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    fun toast(message: String) {
+        runOnUiThread {
+            if (!isFinishing && !isDestroyed) {
+                Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    private fun requestLegacyStorageIfNeeded() {
+        if (Build.VERSION.SDK_INT > Build.VERSION_CODES.P) return
+        if (ContextCompat.checkSelfPermission(
+                this,
+                Manifest.permission.WRITE_EXTERNAL_STORAGE
+            ) == PackageManager.PERMISSION_GRANTED
+        ) return
+        if (prefs.legacyStorageAsked) return
+        prefs.legacyStorageAsked = true
+        legacyStorageLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+    }
+
+    private fun showOfflinePage() {
+        val view = webView ?: return
+        val current = view.url ?: ""
+        if (current.startsWith("file:///android_asset/offline.html")) return
+        view.loadUrl("file:///android_asset/offline.html")
+    }
+
+    private fun decodeJsString(raw: String?): String? {
+        if (raw == null || raw == "null") return null
+        return try {
+            JSONTokener(raw).nextValue() as? String
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun isValidCallback(name: String): Boolean {
+        if (name.isEmpty() || name.length > 80) return false
+        val first = name[0]
+        if (!(first.isLetter() || first == '_' || first == '$')) return false
+        return name.all { it.isLetterOrDigit() || it == '_' || it == '$' }
+    }
+
+    // --------------------------------------------------------------------- 生命周期
+
+    override fun onResume() {
+        super.onResume()
+        evaluateJs(
+            "window.__ykSetHidden && window.__ykSetHidden(false);" +
+                "window.__ykRefreshNotifyPermission && window.__ykRefreshNotifyPermission();"
+        )
+    }
+
+    override fun onPause() {
+        // 不调用 WebView.onPause()：批量下载任务依赖网页定时轮询，
+        // 退到后台后仍需继续轮询才能触发“下载完成”系统通知。
+        evaluateJs("window.__ykSetHidden && window.__ykSetHidden(true);")
+        super.onPause()
+    }
+
+    override fun onDestroy() {
+        webView?.let { view ->
+            try {
+                view.removeJavascriptInterface("AndroidBridge")
+                view.stopLoading()
+                view.destroy()
+            } catch (_: Exception) {
+            }
+        }
+        webView = null
+        super.onDestroy()
+    }
+
+    private companion object {
+        const val BACKUP_APP = "yikatong-android"
+
+        const val COLLECT_BACKUP_JS =
+            """(function(){try{var out={};for(var i=0;i<localStorage.length;i++){var k=localStorage.key(i);if(!k)continue;if(k.indexOf("wyvern_zh_cache_")===0)continue;if(k.indexOf("wyvern_zh_")===0||k==="yk_notify_asked")out[k]=localStorage.getItem(k);}return JSON.stringify({app:"yikatong-android",schema:1,exportedAt:new Date().toISOString(),localStorage:out});}catch(e){return null;}})()"""
+    }
 }

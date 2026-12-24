@@ -1,114 +1,114 @@
 package com.yikatong.app
 
-import android.content.Context
 import com.google.mlkit.common.model.DownloadConditions
-import com.google.mlkit.common.model.RemoteModelManager
 import com.google.mlkit.nl.languageid.LanguageIdentification
 import com.google.mlkit.nl.languageid.LanguageIdentificationOptions
 import com.google.mlkit.nl.translate.TranslateLanguage
 import com.google.mlkit.nl.translate.Translation
+import com.google.mlkit.nl.translate.Translator
 import com.google.mlkit.nl.translate.TranslatorOptions
-import com.google.mlkit.nl.translate.TranslateRemoteModel
 import org.json.JSONArray
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 
 /**
- * 端侧离线翻译引擎（ML Kit On-device Translation）。
+ * 端侧离线翻译（ML Kit On-device Translation）。
  *
- * 特性：
- * - 模型完全运行在手机本地（TensorFlow Lite，GMS 设备自动启用 GPU/NPU 委托加速），
- *   首次使用自动下载对应语言包（约 30MB/语言），之后永久离线、零 token 消耗；
- * - 自动语言识别（Language ID），英文等外语卡自动译为中文，中文内容原样返回；
- * - 翻译结果经同步等待返回给 JS 桥；无 GMS 设备（部分国产 ROM）抛异常时
- *   返回 null，前端自动回退到服务端翻译通道，互不影响。
+ * - 自动识别批次里最长的文本，外语→中文；中文直接原样返回；
+ * - 首次使用通过 downloadModelIfNeeded 同时确保「源语言 + 中文」语言包就绪，
+ *   之后完全离线、零 token；无 GMS 或下载失败时返回 null，由网页回退服务端翻译；
+ * - 实际调用在 JS 桥的后台线程里，不阻塞 UI。
  */
 object LocalTranslator {
 
     private const val TIMEOUT_SECONDS = 90L
-    private val translatorCache = HashMap<String, com.google.mlkit.nl.translate.Translator>()
 
-    /** 批量翻译：texts 中每个元素译为中文，返回与输入等长的数组；失败返回 null。 */
+    private val translatorCache = HashMap<String, Translator>()
+
     fun translateBatch(texts: List<String>): List<String>? {
         if (texts.isEmpty()) return emptyList()
         return try {
             val source = detectSource(texts) ?: return null
-            // 中文内容无需翻译，直接原样返回
             if (source == "zh") return texts
 
             val translator = obtainTranslator(source)
-            val conditions = DownloadConditions.Builder().build()
 
-            // 确保端侧语言包就绪（首次会下载，之后秒过）
-            val model = TranslateRemoteModel.Builder(source).build()
-            val dl = AtomicReference<Exception?>(null)
-            val dlLatch = CountDownLatch(1)
-            RemoteModelManager.getInstance()
-                .download(model, conditions)
-                .addOnSuccessListener { dlLatch.countDown() }
-                .addOnFailureListener { e: Exception -> dl.set(e); dlLatch.countDown() }
-            if (!dlLatch.await(TIMEOUT_SECONDS, TimeUnit.SECONDS)) return null
-            dl.get()?.let { if (!it.message.orEmpty().contains("already")) throw it }
+            // 同时准备源语言与目标语言模型（原实现只下载了源语言模型，
+            // 首次离线翻译会因缺目标模型失败）。
+            val conditions = DownloadConditions.Builder().build()
+            val downloadError = AtomicReference<Exception?>(null)
+            val downloadLatch = CountDownLatch(1)
+            translator.downloadModelIfNeeded(conditions)
+                .addOnSuccessListener { downloadLatch.countDown() }
+                .addOnFailureListener { e ->
+                    downloadError.set(e)
+                    downloadLatch.countDown()
+                }
+            if (!downloadLatch.await(TIMEOUT_SECONDS, TimeUnit.SECONDS)) return null
+            if (downloadError.get() != null) return null
 
             val out = arrayOfNulls<String>(texts.size)
             val latch = CountDownLatch(texts.size)
             val error = AtomicReference<Exception?>(null)
-            texts.forEachIndexed { i, text ->
+            texts.forEachIndexed { index, text ->
                 if (text.isBlank()) {
-                    out[i] = text
+                    out[index] = text
                     latch.countDown()
                     return@forEachIndexed
                 }
                 translator.translate(text)
-                    .addOnSuccessListener { out[i] = it }
-                    .addOnFailureListener { e -> error.compareAndSet(null, e); out[i] = text }
+                    .addOnSuccessListener { out[index] = it }
+                    .addOnFailureListener { e ->
+                        error.compareAndSet(null, e)
+                        out[index] = text
+                    }
                     .addOnCompleteListener { latch.countDown() }
             }
             if (!latch.await(TIMEOUT_SECONDS, TimeUnit.SECONDS)) return null
             error.get()?.let { throw it }
             out.map { it ?: "" }
-        } catch (e: Exception) {
-            null // 无 GMS / 模型下载失败 / 超时 → 前端回退服务端
+        } catch (_: Exception) {
+            null
         }
     }
 
     /** 用批次中最长的非空文本做语言识别（短文本识别不稳）。 */
     private fun detectSource(texts: List<String>): String? {
         val sample = texts.filter { it.isNotBlank() }.maxByOrNull { it.length } ?: return null
-        val id = LanguageIdentification.getClient(
+        val identifier = LanguageIdentification.getClient(
             LanguageIdentificationOptions.Builder().setConfidenceThreshold(0.4f).build()
         )
-        val code = AtomicReference<String?>(null)
-        val latch = CountDownLatch(1)
-        id.identifyLanguage(sample)
-            .addOnSuccessListener { code.set(it); latch.countDown() }
-            .addOnFailureListener { latch.countDown() }
-        latch.await(15, TimeUnit.SECONDS)
-        val raw = code.get() ?: return null
-        if (raw == "und" || raw == "zh") return raw // und=无法识别，zh=中文
-        // 语言 ID 返回 BCP-47，TranslateLanguage 支持 fromLanguageTag 转换
-        return TranslateLanguage.fromLanguageTag(raw) ?: return null
+        try {
+            val code = AtomicReference<String?>(null)
+            val latch = CountDownLatch(1)
+            identifier.identifyLanguage(sample)
+                .addOnSuccessListener {
+                    code.set(it)
+                    latch.countDown()
+                }
+                .addOnFailureListener { latch.countDown() }
+            latch.await(15, TimeUnit.SECONDS)
+            val raw = code.get() ?: return null
+            if (raw == "und" || raw == "zh") return raw
+            return TranslateLanguage.fromLanguageTag(raw)
+        } catch (_: Exception) {
+            return null
+        } finally {
+            identifier.close()
+        }
     }
 
-    private fun obtainTranslator(source: String): com.google.mlkit.nl.translate.Translator {
+    private fun obtainTranslator(source: String): Translator {
         synchronized(translatorCache) {
             translatorCache[source]?.let { return it }
             val options = TranslatorOptions.Builder()
                 .setSourceLanguage(source)
                 .setTargetLanguage(TranslateLanguage.CHINESE)
                 .build()
-            val t = Translation.getClient(options)
-            translatorCache[source] = t
-            return t
-        }
-    }
-
-    /** 释放全部翻译器资源（Activity 销毁时调用）。 */
-    fun closeAll() {
-        synchronized(translatorCache) {
-            translatorCache.values.forEach { it.close() }
-            translatorCache.clear()
+            val translator = Translation.getClient(options)
+            translatorCache[source] = translator
+            return translator
         }
     }
 
